@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>四卡 VLA 训练 · 智能调度</title>
+<style>
+:root{--ink:#173348;--sub:#536d7c;--paper:#fff;--teal:#007669;--rust:#ac4728;--line:#d3e0e3;--soft:#eef4f4}
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f6;color:var(--ink);font:15px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+header{color:white;background:#123146;border-top:4px solid #1fb29a}
+header>div,main,footer{width:min(1180px,94%);margin:auto}
+header>div{padding:24px 0}
+header small{color:#9adfd5;letter-spacing:.16em;font-size:12px;font-weight:650}
+h1{font-size:clamp(22px,3vw,31px);margin:4px 0 0;letter-spacing:.03em;line-height:1.4}
+h2{font-size:19px;line-height:1.5;margin:0}
+p{margin:10px 0 0}
+.between,.controls,nav{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.between{justify-content:space-between}
+#status{font-size:14px;color:#beeae4}
+nav{gap:4px;margin:17px 0;background:white;border:1px solid var(--line);padding:6px;border-radius:12px}
+nav button{border:0;flex:1 0 auto;color:var(--sub)}
+button,select{font:inherit;font-weight:570;color:var(--ink);background:white;border:1px solid var(--line);border-radius:7px;padding:7px 12px;cursor:pointer;max-width:100%}
+button:hover,select:hover{background:#eaf4f2}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #0a9c85;outline-offset:2px}
+button[aria-pressed=true]{background:var(--teal);color:white}
+button:disabled{opacity:.55;cursor:default;background:white}
+button.save{font-size:13px;color:var(--teal);padding:6px 12px}
+.controls{gap:12px 19px}
+label{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:100%;font-size:14px;color:var(--sub)}
+input{accent-color:var(--teal);cursor:pointer;margin:0}
+output,.good,strong{color:var(--teal);font-weight:650}
+output{min-width:50px}
+.warn{color:var(--rust);font-weight:600}
+article,.band{padding:clamp(14px,2vw,22px);background:white;border:1px solid var(--line);border-radius:12px;margin:14px 0;break-inside:avoid}
+.band{background:#e8f2f0;padding:14px 18px}
+.note,.empty,footer{font-size:13px;color:var(--sub)}
+.empty{padding:14px;margin:16px 0 0;border:1px dashed #b8c9ce;border-radius:8px;background:#f8fbfb}
+code{font:13px/1.7 ui-monospace,Menlo,Consolas,monospace;color:#195e59;overflow-wrap:anywhere}
+.grid,.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}
+.grid article{margin:0;min-width:0}
+.cards{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px}
+.cards div{padding:13px;background:white;border:1px solid var(--line);border-radius:10px}
+.cards small{display:block;color:var(--sub)}
+.cards b{display:block;font-size:21px;font-weight:620}
+.over{overflow:auto}
+svg{width:100%;display:block;min-width:830px}
+table{border-collapse:collapse;width:100%;text-align:right;font-size:13.5px;white-space:nowrap;margin:14px 0 5px}
+td,th{padding:9px 11px;border-bottom:1px solid var(--line)}
+th{font-weight:550;background:var(--soft);color:var(--sub)}
+td:first-child,th:first-child{text-align:left}
+tr:hover td{background:#f3f8f8}
+summary{cursor:pointer;color:var(--teal);font-weight:580}
+details{margin-top:12px}
+footer{padding:8px 0 40px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}nav button{font-size:14px;padding:7px}label{font-size:13px}.cards b{font-size:18px}}
+@media print{body,header{background:white;color:var(--ink)}nav,button,footer{display:none}.over{overflow:visible}article{padding:0;border:0}.grid{display:block}table{font-size:9px}td,th{padding:4px}svg{min-width:0}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header><div class="between"><div><small>AI INFRA　 /　PICKCUBE-V1</small><h1>四卡 VLA 训练的智能调度</h1></div><div id="status"></div></div></header>
+<main>
+<nav aria-label="实验视图" id="tabs"></nav>
+<div id="controls"></div>
+<div id="body"></div>
+<noscript><article>请在浏览器启用 JavaScript。看板所有功能均在本页离线运行。</article></noscript>
+</main>
+<footer>各图可在本页保存为独立 SVG。不同分支、扰动场景与验证种子分别展示。主机时间窗表示角色分配，内核执行情况需结合设备轨迹判断。</footer>
+<script type="application/json" id="study-data">{"studies":[]}</script>
+<script>
+'use strict';
+const studies=JSON.parse(document.getElementById('study-data').textContent).studies;
+const $=id=>document.getElementById(id);
+const put=(id,html)=>{$(id).innerHTML=html};
+const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const num=v=>typeof v==='number'&&Number.isFinite(v);
+const f=(v,d=2)=>num(v)?v.toFixed(d):'—';
+const pct=v=>num(v)?(v>0?'+':'')+f(v)+'%':'—';
+const ms=v=>num(v)?1000*v:null;
+const uniq=xs=>[...new Set(xs)];
+const avg=xs=>xs.length&&xs.every(num)?xs.reduce((a,b)=>a+b,0)/xs.length:null;
+const range=n=>Array.from({length:n},(_,i)=>i);
+const spread=xs=>xs.length>1?Math.sqrt(xs.reduce((s,x)=>s+(x-avg(xs))**2,0)/(xs.length-1)):null;
+const accepted=r=>r?.ok===true&&r.feasible===true&&num(r.rate)&&r.rate>0;
+const layout=x=>x?.length===6?[x[0],x[1]===1?'整批':x[1]+' 组'+(x[2]?'流水':'串行'),x[3],x[4],x[5]?'H='+x[5]:''].filter(Boolean).join(' · '):'—';
+const names={random:'随机搜索',greedy:'邻域贪心',sa:'模拟退火',ucb:'GP-UCB',cbo:'约束贝叶斯优化',nsga2:'NSGA-II',fixed:'固定起点',fixed_a:'固定 121',fixed_b:'固定 112',reactive:'反应式',mpc_zero:'滚动 · 忽略切换成本',mpc:'滚动 · 计入切换成本',natural:'自然负载',shift:'受控扰动',search:'约束搜索',rolling:'滚动调度',all:'全部方法',sac:'SAC',ppo:'PPO',clear:'无注入',helper_delay:'辅助推理延迟'};
+const label=k=>Object.hasOwn(names,k)?names[k]:String(k??'—');
+const methods=['random','greedy','sa','ucb','cbo','nsga2'];
+const policies=['fixed_a','fixed_b','reactive','mpc_zero','mpc'];
+const studyTitle=s=>label(s.algorithm)+(s.complete===false?' · 未完成':'');
+const ink='#173348',sub='#536d7c',rule='#d6e1e5',teal='#007669',blue='#3363a5',rust='#ac4728',amber='#986310',purple='#80589b';
+const colors={random:'#6a8092',greedy:amber,sa:rust,ucb:blue,cbo:teal,nsga2:purple};
+const sorted=(keys,list)=>[...keys].sort((a,b)=>(list.includes(a)?list.indexOf(a):99)-(list.includes(b)?list.indexOf(b):99)||String(a).localeCompare(String(b),'en'));
+const option=(key,active,text=label(key))=>'<option value="'+esc(key)+'"'+(String(key)===String(active)?' selected':'')+'>'+esc(text)+'</option>';
+const select=(title,id,values,current,display=label)=>'<label>'+title+'<select id="'+id+'">'+values.map(k=>option(k,current,display(k))).join('')+'</select></label>';
+const panel=(title,body,buttons='')=>'<article><div class="between"><h2>'+title+'</h2>'+buttons+'</div>'+body+'</article>';
+const note=s=>'<p class="note">'+s+'</p>';
+const empty=s=>'<div class="empty">'+s+'</div>';
+const table=(head,body)=>'<div class="over"><table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+body.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+const cards=items=>'<div class="cards">'+items.map(([k,v])=>'<div><small>'+k+'</small><b>'+esc(v)+'</b></div>').join('')+'</div>';
+function chart(name,title,content,caption,control=''){
+  const save=content?'<button class="save" data-save="'+name+'">保存 SVG</button>':'';
+  return panel(title,content?'<div class="over" id="'+name+'">'+content+'</div>'+note(caption):empty('当前筛选缺少可绘制的记录。请检查数据完整性和约束条件。'),'<div class="controls">'+control+save+'</div>');
+}
+const W=1100;
+const rect=(x,y,w,h,color,rx=0)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${color}"/>`;
+const line=(x1,y1,x2,y2,c=rule,w=1,d='')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}"${d?' stroke-dasharray="'+d+'"':''}/>`;
+const text=(x,y,v,align='start',size=14,c=ink,weight=400)=>`<text x="${x}" y="${y}" font-size="${size}" text-anchor="${align}" font-weight="${weight}" fill="${c}">${esc(v)}</text>`;
+const circle=(x,y,r,c,border='none')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="${border}" stroke-width="2"/>`;
+const tip=(s,e)=>'<g><title>'+esc(s)+'</title>'+e+'</g>';
+function figure(title,subtitle,h,inner){
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${h}" viewBox="0 0 ${W} ${h}" role="img" aria-label="${esc(title)}" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" style="height:auto;font-variant-numeric:tabular-nums"><title>${esc(title)}</title>${rect(0,0,W,h,'white')}${rect(7,24,4,23,teal)}${text(22,43,title,'start',20,ink,650)}${text(22,70,subtitle,'start',14,sub)}${inner}</svg>`;
+}
+function extent(xs,zero=false){
+  let lo=zero?0:Math.min(...xs),hi=Math.max(...xs);
+  const pad=(hi-lo||Math.abs(hi)||1)*.10;
+  return [Math.max(0,lo-pad),hi+pad];
+}
+const scale=([lo,hi],a,b)=>v=>a+(v-lo)/(hi-lo)*(b-a);
+function axis(bounds,vertical,left,right,top,bottom,n=5){
+  const [lo,hi]=bounds,pixel=vertical?scale(bounds,bottom,top):scale(bounds,left,right);
+  const digits=Math.max(0,Math.min(6,2-Math.floor(Math.log10(hi-lo))));
+  return range(n+1).map(i=>{
+    const x=lo+i*(hi-lo)/n,p=pixel(x);
+    return vertical?line(left,p,right,p)+text(left-14,p+5,f(x,digits),'end',13,sub):line(p,top,p,bottom)+text(p,bottom+23,f(x,digits),'middle',13,sub);
+  }).join('');
+}
+function guide(){
+  const labels=['仿真与渲染','基础策略推理','辅助推理','主学习器'];
+  let g='';
+  for(const [i,name,desc] of [[0,'布局 121','双卡推理'],[1,'布局 112','双卡更新']]){
+    const y=127+i*76;
+    g+=text(14,y+20,name,'start',17,ink,650)+text(14,y+44,desc,'start',14,sub);
+    for(let j=0;j<4;j++){
+      const x=172+j*231,c=[amber,teal,i?blue:teal,blue][j];
+      if(!i)g+=text(x+107,109,'GPU '+j,'middle',14,sub,600);
+      g+=rect(x,y,214,54,c,6)+text(x+107,y+33,j===2&&i?'辅助学习器':labels[j],'middle',16,'white',600);
+    }
+  }
+  const stages=[['完成本窗','PPO 发布或 SAC 清欠'],['更新预测','使用已完成窗口'],['比较未来代价','估计耗时与切换成本'],['执行首个动作','保持或切换 GPU 2']];
+  for(let i=0;i<4;i++){
+    const x=13+276*i;
+    g+=rect(x,304,242,78,'#edf4f4',7)+text(x+121,335,stages[i][0],'middle',16,ink,600)+text(x+121,362,stages[i][1],'middle',14,sub);
+    if(i<3)g+=text(x+259,350,'→','middle',22,teal);
+  }
+  g+=line(739,259,739,282,blue,1.6)+text(730,286,'仅更改辅助卡的计算角色','end',13,blue);
+  const diagram=figure('滚动调度的两种资源分配','原理示意 · 卡序 0123，第三张卡常驻冻结副本。布局数字依次表示仿真、推理、学习所用的卡数。',402,g);
+  return chart('architecture','四张卡如何参与训练',diagram,'示意图中的色块表示可分配的工作，宽度与实际耗时无关。')+
+  '<div class="grid">'+
+  panel('第三层 · 选择静态配置','<p>保留相同的训练工作量，尝试改变 GPU 布局、分组、流水、图像上传精度与卡序。SAC 另考察更新欠额阈值。</p><p><strong>约束贝叶斯优化</strong> 根据测过的配置预测吞吐与可行性。<strong>NSGA-II</strong> 同时寻找用时短、能耗低、图像上传量小的可行解。</p>')+
+  panel('第四层 · 判断何时切换','<p>按训练窗口更新两种布局的耗时估计。滚动调度在有限预测范围内比较候选动作，执行第一步后再观察。</p><p><strong>切换成本消融</strong> 在相同场景中比较计入与忽略切换成本的策略。两者的实测总时间均包含实际发生的切换。</p>')+'</div>'+
+  panel('如何解读结果','<p>先看每种方法用了多少次试验才找到可行方案，再看入选方案在独立种子上的表现。最后在滚动调度页检查切换开销与扰动时段。</p>'+note('没有训练记录时本页只显示原理。请打开服务器生成的看板或由 results.txt 恢复的版本。'));
+}
+function progress(title,history,budget,seed){
+  const paths=Object.entries(history).map(([m,rows])=>{
+    let best=null;
+    return [m,rows.map(row=>{
+      if(accepted(row))best=Math.max(best??0,row.rate);
+      return best;
+    })];
+  });
+  const values=paths.flatMap(([,ys])=>ys).filter(num);
+  if(!values.length)return '';
+  const lo=103,hi=1057,top=132,bottom=378,limits=extent(values);
+  const Y=scale(limits,bottom,top),X=i=>budget===1?(lo+hi)/2:lo+(hi-lo)*i/(budget-1);
+  let body=axis(limits,true,lo,hi,top,bottom);
+  const step=Math.max(1,Math.ceil(budget/14));
+  for(let i=0;i<budget;i++){
+    if(i%step!==0&&i!==budget-1)continue;
+    body+=line(X(i),top,X(i),bottom,rule,1,'4 4')+text(X(i),bottom+22,i+1,'middle',13,sub);
+  }
+  body+=text((lo+hi)/2,bottom+49,'累计查询次数（含起点和失败）','middle',14,sub);
+  paths.forEach(([m,ys],j)=>{
+    const color=colors[m]||ink,x=30+j*177;
+    body+=line(x,101,x+25,101,color,3)+text(x+35,106,label(m),'start',14,color,550);
+    for(let i=0;i<ys.length;i++){
+      const y=ys[i],prev=ys[i-1];
+      if(!num(y))continue;
+      if(num(prev))body+=line(X(i-1),Y(prev),X(i),Y(prev),color,2)+line(X(i),Y(prev),X(i),Y(y),color,2);
+      body+=tip(label(m)+' · 第 '+(i+1)+' 次 · '+f(y)+' 条/s',circle(X(i),Y(y),3.7,color));
+    }
+  });
+  return figure(title+' · 迄今最高可行吞吐（条/s）',seed+'　每种方法最多展示 '+budget+' 次查询。首个可行解之前留白，重合轨迹可分方法查看。',450,body);
+}
+const objectives=['seconds','energy_j','upload_mib'];
+function frontier(rows){
+  const points=rows.filter(r=>accepted(r)&&objectives.every(k=>num(r[k])));
+  return new Set(points.filter(a=>!points.some(b=>objectives.every(k=>b[k]<=a[k])&&objectives.some(k=>b[k]<a[k]))).map(r=>r.tag));
+}
+function scatter(title,rows,metric,front){
+  const plotted=rows.filter(r=>num(r?.seconds)&&num(r?.[metric]));
+  if(!plotted.length)return '';
+  const lo=110,hi=1055,top=135,bottom=383;
+  const seconds=extent(plotted.map(r=>r.seconds)), cost=extent(plotted.map(r=>r[metric]));
+  const X=scale(seconds,lo,hi),Y=scale(cost,bottom,top);
+  let g=axis(seconds,false,lo,hi,top,bottom)+axis(cost,true,lo,hi,top,bottom);
+  const cross=(x,y)=>line(x-5,y-5,x+5,y+5,rust,2.3)+line(x-5,y+5,x+5,y-5,rust,2.3);
+  const diamond=(x,y)=>`<path d="M${x} ${y-8}l8 8-8 8-8-8Z" fill="${teal}" stroke="#fff" stroke-width="1.5"/>`;
+  g+=diamond(35,100)+text(51,105,'三目标非支配解')+circle(235,100,5,'white',blue)+text(250,105,'其他可行点')+
+    cross(397,100)+text(413,105,'约束未通过或试验失败')+text(1055,105,'横纵轴均越小越好','end',14,sub);
+  for(const row of [...plotted].sort((a,b)=>Number(front.has(a.tag))-Number(front.has(b.tag)))){
+    const x=X(row.seconds),y=Y(row[metric]);
+    const info=[row.tag,layout(row.x),f(row.seconds)+' s',f(row.energy_j)+' J',f(row.upload_mib)+' MiB',row.reason||''].join('　');
+    g+=tip(info,front.has(row.tag)?diamond(x,y):accepted(row)?circle(x,y,5.5,'white',blue):cross(x,y));
+  }
+  g+=text((lo+hi)/2,bottom+51,'应用耗时（s）','middle',14,sub);
+  const unit=metric==='energy_j'?'GPU 能耗（J）':'RGB 上传量（MiB）';
+  return figure(title+' · '+unit,'展示 '+plotted.length+' / '+rows.length+' 个已查询的独立配置。非支配关系同时使用耗时、能耗与上传量，图中仅展示两个维度。',454,g);
+}
+const margins=r=>['vram','cpu','link'].filter(k=>num(r?.margins?.[k])&&r.margins[k]<0).map(k=>({vram:'显存',cpu:'CPU',link:'链路'})[k]).join('、');
+function passLabel(row){
+  if(accepted(row))return '<strong>通过</strong>';
+  return '<span class="warn">'+esc(!row?.ok?'失败':margins(row)||'未通过')+'</span>';
+}
+function resources(rows,front){
+  if(!rows.length)return empty('没有可核查的试验记录。');
+  return table(['配置编号','布局 · 分组 · 上传 · 卡序 · 欠额','状态','用时 s','能耗 J','上传 MiB','余量 MiB','CPU 核','链路估计 s','说明'],rows.map(r=>[
+    esc(r.tag)+(front.has(r.tag)?' ◆':''),esc(layout(r.x)),passLabel(r),f(r.seconds),f(r.energy_j),f(r.upload_mib),
+    f(r.free_mib,0),f(r.cpu_cores),f(r.link_s,3),esc(r.reason||'—')
+  ]))+note('◆ 为当前可见点集的三目标非支配解。上传量按 RGB 张量形状推算。链路时间依据 D2H 与 H2D 传输模型估算，未覆盖所有总线通信。空值不参与相应轴的绘制。');
+}
+// Each column is one charged query. A cache hit keeps the same tag and occupies
+// a cell in every method that requested that configuration.
+function slackPlot(title,log,budget){
+  const series=Object.entries(log);
+  if(!series.some(([,rows])=>rows.length))return '';
+  const left=217,width=(1070-left)/budget;
+  const colors=['#f4cec0','#ddede8','#aadcd1','#eff3f5'];
+  const names=['违反约束','满足，余量低于 10%','满足，余量至少 10%','缺测或失败'];
+  let body='';
+  names.forEach((name,i)=>{
+    body+=rect(28+i*257,91,21,15,colors[i],2)+text(56+i*257,104,name,'start',13,sub);
+  });
+  const step=Math.max(1,Math.ceil(budget/24));
+  for(let i=0;i<budget;i++){
+    if(i%step===0)body+=text(left+(i+.5)*width,137,i+1,'middle',13,sub);
+  }
+  body+=text(18,137,'查询序号','start',13,sub);
+  series.forEach(([method,rows],j)=>{
+    const y=148+103*j;
+    body+=text(18,y+48,label(method),'start',15,ink,600);
+    for(const [i,k] of ['vram','cpu','link'].entries()){
+      const top=y+i*29,name=['显存','CPU','链路'][i];
+      body+=text(left-12,top+18,name,'end',13,sub);
+      rows.forEach((r,n)=>{
+        const margin=r?.margins?.[k],x=left+n*width;
+        const level=!num(margin)?3:margin<0?0:margin<.1?1:2;
+        const amount=level===3?'—':pct(100*margin);
+        const tag=width>=54&&amount.length<8?amount:level===0?'−':level===3?'—':'+';
+        const cell=rect(x,top,width-1,27,colors[level],1)+(width>=17?text(x+(width-1)/2,top+18,tag,'middle',12,level===0?rust:ink):'');
+        body+=tip(label(method)+' · 第 '+(n+1)+' 次 · '+(r?.tag||'—')+' · '+name+' '+amount,cell);
+      });
+    }
+  });
+  return figure(title+' · 硬件约束的相对余量','读数为相对各自阈值的剩余比例。显存按最低预留量，CPU 和链路按最大预算计算。10% 仅用于分色。',148+103*series.length,body);
+}
+function search(s){
+  const queries=s.queries||{},byTag=new Map((s.trials||[]).map(r=>[r.tag,r]));
+  const keys=sorted(Object.keys(queries),methods);
+  const maximum=Math.max(0,...keys.map(k=>queries[k].length));
+  const title=studyTitle(s)+' · 第三层';
+  if(!maximum){
+    put('body',panel('静态搜索',empty('未收到按方法记录的查询序列。')+resources((s.trials||[]).filter(r=>r.mode==='screen'),new Set())));
+    return;
+  }
+  put('body','<div class="band controls">'+select('优化器','method',['all',...keys],'all')+
+      '<label>显示前 <input type="range" min="1" max="'+maximum+'" value="'+maximum+'" id="budget"><output id="limit"></output></label>'+
+      select('纵轴','metric',['energy_j','upload_mib'],'energy_j',k=>k==='energy_j'?'四卡能耗':'图像上传量')+'</div><div id="searchBody"></div>');
+  const draw=()=>{
+    const budget=Number($('budget').value),metric=$('metric').value,filter=$('method').value;
+    const present=keys.filter(k=>filter==='all'||filter===k),log={},tableRows=[];
+    const unique=new Map();
+    const pooled=frontier(uniq(keys.flatMap(k=>queries[k].slice(0,budget))).map(t=>byTag.get(t)));
+    $('limit').textContent=budget+' / '+maximum+' 次';
+    for(const k of present){
+      const ids=queries[k].slice(0,budget),series=ids.map(id=>byTag.get(id));
+      log[k]=series;
+      series.forEach(r=>{if(r)unique.set(r.tag,r)});
+      const feasible=series.filter(accepted),best=feasible.length?Math.max(...feasible.map(r=>r.rate)):null;
+      const finalTag=s.selected?.[k],canSee=ids.length===queries[k].length&&ids.includes(finalTag);
+      const pick=canSee?byTag.get(finalTag):null;
+      const cost=series.every(r=>num(r?.process_s))?series.reduce((acc,r)=>acc+4*r.process_s,0):null;
+      tableRows.push([esc(label(k)),ids.length,feasible.length,frontier(series).size,
+                      pooled.size?ids.filter(t=>pooled.has(t)).length+' / '+pooled.size:'—',f(cost,1),f(best),
+                      esc(pick?layout(pick.x):ids.length===queries[k].length?'—':'未到最终查询')]);
+    }
+    const rows=[...unique.values()],front=frontier(rows);
+    const feasible=rows.filter(accepted);
+    const seeds=uniq(rows.map(r=>r.seed).filter(num));
+    const seedTitle=seeds.length?'筛选种子 '+seeds.join('、'):'筛选种子未记录';
+    const tag=title+' · '+seedTitle+' · '+(filter==='all'?'合并已查点':label(filter))+' · 前 '+budget+' 次';
+    put('searchBody',
+      cards([['已展示方法',present.length],['已查询配置（去重）',rows.length],['通过约束',feasible.length],['三目标非支配解',front.size]])+
+      chart('progress','同样的查询次数，谁更早找到高吞吐配置？',progress(title,log,budget,seedTitle),
+        '每种方法只看到自己已查询的结果。曲线比较筛选过程，入选方案在独立训练种子上的收益见“配对验证”。')+
+      panel('按方法核对查询与选择',table(['方法','查询次数','满足约束','本方法非支配解','覆盖合并前沿','计费卡秒','最佳条/s','最终选择'],tableRows)+
+        note('合并前沿由每种方法在当前查询次数以内看到的全部可行配置共同确定。每次查询按 4 × 进程耗时计费，复用结果仍计入各方法预算。各方法选最快可行配置，耗时相同时依次比较能耗、上传量与查询顺序。'))+
+      chart('slacks','哪些查询受硬件约束限制？',slackPlot(title+' · '+seedTitle,log,budget),
+        '沿横轴阅读各方法的查询顺序。负值表示违反该约束，悬停可查配置编号与相对余量。同一配置被多个方法查询时，各自占用一次预算。')+
+      chart('frontier','时间、能耗与数据传输如何权衡？',scatter(tag,rows,metric,front),
+        '每个点代表一次筛选记录。缺少某个目标的配置无法判定三目标支配关系。不同优化器的共同观测只显示一次，悬停可看配置及数值。')+
+      panel('资源约束与失败记录',resources(rows,front))
+    );
+  };
+  $('budget').oninput=draw;
+  $('method').onchange=draw;
+  $('metric').onchange=draw;
+  draw();
+}
+function paired(keys,records,ref){
+  const grouped=new Map();
+  for(const key of keys){
+    const eligible=new Map(),seen=new Set();
+    for(const r of records[key]||[]){
+      if(!num(r?.seed))continue;
+      if(seen.has(r.seed))eligible.delete(r.seed);
+      else if(accepted(r))eligible.set(r.seed,r);
+      seen.add(r.seed);
+    }
+    grouped.set(key,eligible);
+  }
+  const base=grouped.get(ref)||new Map();
+  return keys.map(key=>{
+    const matched=[];
+    for(const [seed,row] of grouped.get(key)){
+      const a=base.get(seed);
+      if(!a||!num(a.transitions)||!num(a.updates)||a.transitions!==row.transitions||a.updates!==row.updates)continue;
+      matched.push({seed,a,row,gain:100*(row.rate/a.rate-1)});
+    }
+    const gains=matched.map(p=>p.gain),mean=k=>avg(matched.map(p=>p.row[k]));
+    return {key,matched,n:matched.length,gain:avg(gains),sd:spread(gains),mean,reference:avg(matched.map(p=>p.a.rate))};
+  });
+}
+function comparePlot(title,pairs,ref){
+  const items=pairs.filter(p=>p.n>0&&p.key!==ref);
+  if(!items.length)return '';
+  const values=items.flatMap(p=>[...p.matched.map(s=>s.gain),p.gain-(p.sd||0),p.gain+(p.sd||0)]);
+  const max=Math.max(1,...values.map(Math.abs))*1.04;
+  const X=v=>560+300*v/max;
+  const bottom=127+items.length*60;
+  let body=text(19,106,'候选方案','start',14,sub)+text(935,106,'配对数','end',14,sub)+text(1083,106,'平均增幅','end',14,sub);
+  for(const tick of [-max,-max/2,0,max/2,max]){
+    body+=line(X(tick),119,X(tick),bottom,tick?rule:sub,tick?1:1.5)+text(X(tick),106,f(tick,1)+'%','middle',13,sub);
+  }
+  items.forEach((p,i)=>{
+    const y=149+i*60,c=p.gain>=0?teal:rust;
+    body+=text(19,y+5,label(p.key),'start',15,ink,600)+text(935,y+5,p.n,'end',15,ink)+text(1083,y+5,pct(p.gain),'end',16,c,600);
+    for(const r of p.matched)body+=tip('种子 '+r.seed+' · '+pct(r.gain),circle(X(r.gain),y+12,4,'#a8bbcc'));
+    if(num(p.sd))body+=line(X(p.gain-p.sd),y,X(p.gain+p.sd),y,c,2.5)+line(X(p.gain-p.sd),y-5,X(p.gain-p.sd),y+5,c,2)+line(X(p.gain+p.sd),y-5,X(p.gain+p.sd),y+5,c,2);
+    body+=circle(X(p.gain),y,6,c,'white')+line(12,y+30,1085,y+30);
+  });
+  return figure(title+' · 相对'+label(ref)+'的吞吐增幅','每个灰点为一个配对种子。彩色圆点为均值，横线表示均值上下一个样本标准差。单个配对只画点。',bottom+10,body);
+}
+function validation(s){
+  const dynamic=s.kind==='rolling',verify=s.verify||{},index=new Map((s.trials||[]).map(t=>[t.tag,t]));
+  const scenarios=uniq(Object.keys(verify).filter(k=>k.includes('/')).map(k=>k.split('/')[0])).sort();
+  if(!Object.keys(verify).length||(dynamic&&!scenarios.length)){
+    put('body',panel('配对验证',empty('未收到独立种子的验证映射。筛选吞吐不能代替复测值。')));
+    return;
+  }
+  put('body','<div class="band controls">'+(dynamic?select('负载场景','scenario',scenarios,scenarios[0]):'')+'<span id="reference"></span></div><div id="pairedBody"></div>');
+  const choose=()=>{
+    const scenario=dynamic?$('scenario').value:'',prefix=dynamic?scenario+'/':'';
+    const entries=Object.entries(verify).filter(([k])=>k.startsWith(prefix));
+    const records=Object.fromEntries(entries.map(([k,ids])=>[k.slice(prefix.length),ids.map(id=>index.get(id)).filter(r=>r&&r.mode==='verify'&&(!dynamic||r.scenario===scenario&&r.policy===k.slice(prefix.length)))]));
+    const keys=sorted(Object.keys(records),dynamic?policies:['fixed',...methods]);
+    const preferred=dynamic?'fixed_a':'fixed';
+    put('reference',select('参考方案','ref',keys,keys.includes(preferred)?preferred:keys[0]));
+    const draw=()=>{
+      const ref=$('ref').value,pairs=paired(keys,records,ref),title=studyTitle(s)+' · '+(dynamic?'第四层 · '+label(scenario):'第三层 · '+s.stage);
+      const details=[];
+      for(const p of pairs)for(const {seed,row,a,gain} of p.matched){
+        details.push([esc(label(p.key)),seed,esc(row.tag),esc(a.tag),f(row.rate),f(a.rate),pct(gain),f(row.free_mib,0),f(row.cpu_cores),f(row.link_s,3)]);
+      }
+      let report=chart('gain','满足约束后，入选方案能否在独立种子上提速？',comparePlot(title,pairs,ref),
+        '按相同种子、转移数与更新数匹配，两侧均需通过约束。每对计算 100 × (候选吞吐 / 基线吞吐 − 1)，随后取算术平均。各行可用的种子集合可能不同。')+
+        panel('配对样本与资源代价',table(['方案','可行 / 已记录','配对数','基线条/s','候选条/s','平均增幅','标准差 / 百分点','平均能耗 J',...(dynamic?['平均切换次数','平均切换 ms']:['平均上传 MiB'])],
+          pairs.map(p=>[esc(label(p.key)),records[p.key].filter(accepted).length+' / '+records[p.key].length,p.n,f(p.reference),f(p.mean('rate')),pct(p.gain),f(p.sd),f(p.mean('energy_j')),
+            ...(dynamic?[f(p.mean('switches'),1),f(ms(p.mean('switch_s')))]:[f(p.mean('upload_mib'))])]))+
+        note('可行数统计本方案的全部验证记录。其余数值只取配对成功的子集，单个配对不估标准差。'+(dynamic?scenarioNote(scenario):'相同的运行编号代表复用同一次验证。'))+
+        '<details><summary>展开逐种子对照</summary>'+table(['方案','种子','候选编号','基线编号','候选条/s','基线条/s','增幅','余量 MiB','CPU 核','链路估计 s'],details)+'</details>');
+      const rejected=uniq(Object.values(records).flat()).filter(r=>!accepted(r));
+      if(rejected.length)report+=panel('未纳入配对的失败或受限记录',table(['编号','种子','状态','说明'],rejected.map(r=>[esc(r.tag),esc(r.seed),passLabel(r),esc(r.reason||'—')])));
+      put('pairedBody',report);
+    };
+    $('ref').onchange=draw;
+    draw();
+  };
+  if(dynamic)$('scenario').onchange=choose;
+  choose();
+}
+function scenarioNote(name){
+  return name==='shift'?'受控扰动在中段向活动的辅助推理路径注入主机等待。该等待仅在布局 121 生效。':'自然负载未注入研究用延迟。';
+}
+const reasons={fixed:'固定分配',warmup:'预热',calibrate:'初次标定',probe:'重新探测',hold:'保持',end:'结束',bottleneck:'按瓶颈调度',optimize:'滚动求解'};
+const decisionText=d=>Object.hasOwn(reasons,d.reason)?reasons[d.reason]:d.reason;
+const roleNames=['仿真与渲染','基础策略推理','辅助卡','主学习器'];
+function schedule(title,r,ds){
+  if(!ds.length)return '';
+  const end=Math.max(num(r.seconds)?r.seconds:0,...ds.map(d=>d.end_s+(d.decision_s||0)+(d.switch_s||0)));
+  const left=135,right=1064,X=scale([0,end],left,right);
+  const peak=Math.max(0,...ds.map(d=>d.switch_s||0));
+  let g='';
+  [[amber,'仿真'],[teal,'推理'],[blue,'学习'],[rust,'切换起点'],['#fef1d1','扰动阶段']].forEach(([c,name],i)=>{
+    const x=136+165*i;g+=rect(x,88,17,12,c,2)+text(x+23,100,name,'start',13,sub);
+  });
+  g+=text(13,141,'窗口编号','start',14,sub);
+  range(4).forEach(i=>{
+    const y=160+i*52;
+    g+=text(13,y+16,'GPU '+i,'start',15,ink,620)+text(13,y+36,roleNames[i],'start',13,sub);
+  });
+  g+=text(13,400,'切换开销','start',14,ink,580)+text(13,421,'ms','start',13,sub)+line(left,464,right,464);
+  if(peak)g+=line(left,390,right,390,rule,1,'4 4')+text(left-10,393,f(ms(peak),2),'end',12,sub);
+  for(const d of ds){
+    const a=X(d.start_s),b=X(d.end_s),width=b-a,mid=(a+b)/2;
+    const titles=['仿真','推理',d.layout==='121'?'推理':'学习','学习'];
+    const colors=[amber,teal,d.layout==='121'?teal:blue,blue];
+    if(d.phase==='helper_delay')g+=rect(a,113,width,249,'#fef1d1');
+    g+=line(a,146,a,464,rule,1,'3 5');
+    if(width>20)g+=text(mid,141,d.window,'middle',13,sub);
+    for(let i=0;i<4;i++){
+      const y=160+i*52;
+      const tag=width>36&&i===2?text(mid,y+25,titles[i],'middle',13,'white',600):'';
+      g+=tip('窗口 '+d.window+' · GPU '+i+' · '+titles[i]+' · '+f(d.start_s,5)+' – '+f(d.end_s,5)+' s',rect(a,y,width,40,colors[i])+line(a,y,a,y+40,'white',.8)+tag);
+    }
+    if(d.layout!==d.next_layout&&num(d.switch_s)&&num(d.decision_s)){
+      const time=d.end_s+d.decision_s,x=X(time),until=X(time+d.switch_s),bar=peak?d.switch_s/peak*74:0;
+      const change=d.layout+' → '+d.next_layout+' · '+f(time,6)+' s 起，耗时 '+f(ms(d.switch_s),4)+' ms';
+      g+=tip(change,rect(x,151,until-x,207,rust)+line(x,144,x,369,rust,1.6,'4 3')+
+          `<path d="M${x-5} 146h10l-5 7Z" fill="${rust}"/>`+rect(x-3,464-bar,6,bar,rust,1));
+    }
+  }
+  if(!peak)g+=text(left+8,427,'本次未记录到非零切换耗时','start',14,sub);
+  for(let i=0;i<=8;i++){
+    const t=i*end/8;
+    g+=line(X(t),464,X(t),471,sub)+text(X(t),492,f(t,end<10?2:1),'middle',13,sub);
+  }
+  g+=text((left+right)/2,523,'应用起点后的时间（s）','middle',14,sub);
+  return figure(title+' · GPU 角色时间线','每个色块表示该窗口分配的计算角色。虚线定位切换，底部柱高给出切换耗时。空白含调度及记录开销。',544,g);
+}
+function forecast(title,ds){
+  if(!ds.length)return '';
+  const fields=['window_s','estimate_a_s','estimate_b_s'],cs=[ink,teal,blue];
+  const series=fields.map((key,i)=>ds.map((d,j)=>i?ds[j-1]?.[key]:d[key]));
+  const values=series.flat().filter(num);
+  if(!values.length)return '';
+  const limits=extent(values),Y=scale(limits,330,136),X=i=>ds.length===1?574:95+i*957/(ds.length-1);
+  let g=axis(limits,true,95,1052,136,330);
+  ds.forEach((d,i)=>{
+    if(d.phase==='helper_delay')g+=rect(X(i)-3,119,6,12,amber,1);
+    if(ds.length<40||i%Math.ceil(ds.length/30)===0)g+=text(X(i),353,d.window,'middle',13,sub);
+  });
+  series.forEach((ys,i)=>{
+    const x=30+i*249;
+    g+=line(x,100,x+24,100,cs[i],2.5,i?'5 3':'')+text(x+34,105,['本窗实际用时','121 一步预测','112 一步预测'][i],'start',14,cs[i]);
+    ys.forEach((v,k)=>{
+      if(!num(v))return;
+      if(num(ys[k-1]))g+=line(X(k-1),Y(ys[k-1]),X(k),Y(v),cs[i],2,i?'5 3':'');
+      g+=tip('窗口 '+ds[k].window+' · '+f(v,5)+' s',circle(X(k),Y(v),i?3:4,cs[i]));
+    });
+  });
+  g+=rect(825,92,6,12,amber,1)+text(843,105,'受控扰动窗口','start',14,sub)+text(574,383,'窗口编号','middle',14,sub);
+  return figure(title+' · 窗口耗时与预测（s）','每个预测值来自前一窗口结束时的估计。未观测的布局留空，实线仅反映当窗实际采用的布局。',405,g);
+}
+function resourceDetail(r){
+  const hardware=(r.cards||[]).map((c,i)=>['GPU '+i,f(c.used_mib,0),f(c.free_mib,0),f(c.util_pct,1),f(c.energy_j)]);
+  return panel('本次运行的资源约束',
+    table(['运行编号','状态','显存最小余量 MiB','CPU 平均核数','最忙线程峰值 %','限流峰值 %','链路估计 s','上传量 MiB','能耗 J'],[
+      [esc(r.tag),passLabel(r),f(r.free_mib,0),f(r.cpu_cores),f(r.cpu_hot_pct,1),f(r.throttle_pct,1),f(r.link_s,3),f(r.upload_mib),f(r.energy_j)]
+    ])+(hardware.length?table(['设备','显存采样峰值 MiB','显存余量 MiB','平均利用率 %','能耗 J'],hardware):'')+
+    note('显存取包含进程启动和退出的采样范围。能耗取应用期间的整卡功率积分，可能包含同卡其他作业。CPU 与 GPU 的短峰可能在两次采样之间。'));
+}
+function rolling(s){
+  const records=(s.trials||[]).filter(r=>r.policy&&r.scenario);
+  const scenarios=uniq(records.map(r=>r.scenario)).sort();
+  if(!records.length){put('body',panel('滚动调度',empty('当前分支没有记录窗口决策。请保留 decisions.csv。')));return}
+  put('body','<div class="band controls">'+select('场景','scenario',scenarios,scenarios[0])+'<span id="policySlot"></span><span id="seedSlot"></span></div><div id="dynamicBody"></div>');
+  function chooseScenario(){
+    const prior=$('policy')?.value,available=records.filter(r=>r.scenario===$('scenario').value);
+    const keys=sorted(uniq(available.map(r=>r.policy)),policies);
+    const pref=keys.includes(prior)?prior:keys.includes('mpc')?'mpc':keys[0];
+    put('policySlot',select('调度策略','policy',keys,pref));
+    function choosePolicy(){
+      const prior=$('seed')?.value,selected=available.filter(r=>r.policy===$('policy').value).sort((a,b)=>a.seed-b.seed);
+      const seeds=selected.map(r=>String(r.seed));
+      put('seedSlot',select('种子','seed',seeds,seeds.includes(prior)?prior:seeds[0],String));
+      function draw(){
+        const row=selected[$('seed').selectedIndex];
+        const title=studyTitle(s)+' · '+label(row.scenario)+' · '+label(row.policy)+' · 种子 '+row.seed;
+        const ds=(row.decisions||[]).filter(d=>num(d.start_s)&&num(d.end_s)&&d.start_s<d.end_s);
+        let html=cards([['应用耗时 s',f(row.seconds)],['吞吐 条/s',f(row.rate)],['切换次数',f(row.switches,0)],
+          ['切换合计 ms',f(ms(row.switch_s))],['决策合计 ms',f(ms(row.decision_s))],['注入等待 s',f(row.delay_s,3)]]);
+        if(!accepted(row))html+=empty('<b class="warn">该记录不参与可行方案配对</b>　'+esc(row.reason||'缺少约束证明'));
+        html+=chart('schedule','辅助卡在哪些时间段参与学习？',schedule(title,row,ds),
+          scenarioNote(row.scenario)+' GPU 2 常驻冻结策略副本，切换时更改辅助推理和副学习器的参与方式。色块仅表示资源分工。切换柱的横向宽度为定位标记。')+
+          chart('forecast','控制器如何估计下一个窗口？',forecast(title,ds),
+          '窗口耗时在做决定前截止。切换与决策均计入应用总耗时。没有执行的布局只有预测，无法据此观察反事实耗时。');
+        if(ds.length)html+=panel('逐窗复核调度依据',
+          table(['窗口','阶段','布局 → 下窗','决策依据','预测步数','采集 s','学习 s','等待 s','决策 ms','预计切换 ms','实际切换 ms','最小余量 MiB','转移','更新','版本','欠额'],
+            ds.map(d=>[esc(d.window),esc(label(d.phase)),esc(d.layout)+' → '+(d.reason==='end'?'结束':esc(d.next_layout)),
+              esc(decisionText(d)),f(d.horizon,0),f(d.collect_s,3),f(d.learn_s,3),f(d.wait_s,3),
+              f(ms(d.decision_s),3),f(ms(d.switch_pred_s),3),f(ms(d.switch_s),3),f(d.min_free_mib,0),
+              f(d.transitions,0),f(d.updates,0),f(d.version,0),f(d.pending,0)]))+
+            note('预计切换时间是决策时采用的方向性代价参数。固定及忽略切换成本的策略将该项记为零。采集、学习和等待可能相互包含或重叠。'));
+        put('dynamicBody',html+resourceDetail(row));
+      }
+      $('seed').onchange=draw;
+      draw();
+    }
+    $('policy').onchange=choosePolicy;
+    choosePolicy();
+  }
+  $('scenario').onchange=chooseScenario;
+  chooseScenario();
+}
+const views={guide:'调度原理',search:'第三层 · 约束搜索',rolling:'第四层 · 滚动调度',verify:'配对验证'};
+let current='guide';
+const supports=(s,tab)=>tab==='verify'?['search','rolling'].includes(s.kind):s.kind===tab;
+function activate(key){
+  current=key;
+  const matches=studies.filter(s=>supports(s,key));
+  for(const b of $('tabs').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.tab===key));
+  put('controls','');
+  if(key==='guide'){
+    put('body',guide());
+    return;
+  }
+  const title=i=>label(matches[i].algorithm)+' · '+label(matches[i].kind)+' · '+matches[i].stage;
+  put('controls','<div class="between">'+select('实验分支','study',range(matches.length),0,title)+'<div class="note" id="constraints"></div></div>');
+  function draw(){
+    const s=matches[Number($('study').value)],c=s.config||{};
+    $('constraints').textContent=[
+      s.complete===false?'阶段未完成，仅用于检查':'',
+      num(c.reserve_mib)?'显存预留 ≥ '+c.reserve_mib+' MiB':'',
+      num(c.cpu_cores)?'CPU ≤ '+c.cpu_cores+' 核':'',
+      num(c.link_budget_s)?'链路估计 ≤ '+f(c.link_budget_s,4)+' s':''
+    ].filter(Boolean).join('　·　');
+    if(current==='verify')validation(s);
+    else if(current==='search')search(s);
+    else rolling(s);
+  }
+  $('study').onchange=draw;
+  draw();
+}
+put('tabs',Object.entries(views).map(([key,title])=>'<button data-tab="'+key+'" aria-pressed="false"'+(key==='guide'||studies.some(s=>supports(s,key))?'':' disabled title="暂无该阶段记录"')+'>'+title+'</button>').join(''));
+$('tabs').onclick=e=>{
+  const button=e.target.closest('button[data-tab]');
+  if(button&&!button.disabled)activate(button.dataset.tab);
+};
+$('body').onclick=e=>{
+  const button=e.target.closest('button[data-save]');
+  if(!button)return;
+  const key=button.dataset.save,svg=$(key).querySelector('svg');
+  const file=new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml;charset=utf-8'});
+  const link=document.createElement('a');
+  const filters=['study','scenario','seed','policy','ref','method','metric','budget'].map(id=>$(id)?.value).filter(Boolean);
+  link.download=[key,...filters].join('-').replace(/[^a-zA-Z0-9_-]/g,'_')+'.svg';
+  link.href=URL.createObjectURL(file);
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+$('status').textContent=studies.length?studies.length+' 个实验分支　·　'+studies.reduce((n,s)=>n+(s.trials||[]).length,0)+' 条运行记录':'调度原理　·　尚无服务器结果';
+activate(studies.some(s=>s.kind==='search')?'search':studies.some(s=>s.kind==='rolling')?'rolling':'guide');
+</script>
+</body>
+</html>

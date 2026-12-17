@@ -1,10 +1,11 @@
-# 四卡 VLA 训练调度 · v3
+# 四卡 VLA 智能调度 · v4
 
-- **只需要画图**　打开 [时间线手册](TIMELINE.md)。将 events.csv 和可选的 flows.csv 交给 schedule_plot.py。可直接查看 [同步 PPO 示意图](examples/schedule/ppo_example.svg) 和 [异步 SAC 示意图](examples/schedule/example.svg)。
-- **先学调度**　打开 [离线看板](hardware.html)，从策略版本和数据生命周期理解两类训练的并行边界。学习算法未预选。读 [实验设计](POLICY.md) 区分调度效果与算法效果。
-- **上服务器**　完整包含 PickCube-v1.zip，轻量包可沿用同一原始文件。仍需 SmolVLM2-500M-Video-Instruct 模型缓存或访问权限和兼容的 GPU 环境。将项目解压至新目录，交给服务器 Agent 读取 [agent.md](agent.md)。不要用旧版指令覆盖新协议。
-- **看结果**　服务器生成 runs/dashboard.html 和 vla-results.zip，诊断记录附带 CSV 与 SVG。报告现有数值仅为已有虚拟实验与 CPU 数据。硬件与 PPO 的实测章节待服务器结果补充。
+**部署**　将完整包解压到服务器新目录，进入 `vla-rl/`。完整包内有 `data/PickCube-v1.zip`，轻量包需按 [数据协议](DATA_CONTRACT.md) 放入相同原始示范。两包都需要兼容的 GPU 环境、LeRobot 与基础模型。保留服务器原有数据、权重、日志和代码改动。旧项目升级见 [单文件协议](RESULTS.md)。
 
-可以发给服务器 Agent 的指令如下。
+**交给服务器 Agent 的任务**
 
-> 按 agent.md 和 POLICY.md 先核对实际更新对象、行为策略版本和历史样本复用规则。按已指定的训练负载执行，未指定时先完成共同准备和采集基线，不替我选主算法。按 DATA_CONTRACT.md、HARDWARE.md 和 TIMELINE.md 记录数据、图表、失败及版本修改。正式计时禁用诊断同步，分支独立报告。核对导出包，不上传外部服务。
+> 请按 agent.md 依次核对四张 RTX 6000D、数据、ManiSkill 环境和实际训练参数，执行已选负载的四层调度实验。若无法判断策略语义，先做共同准备与纯采集，保留 PPO、SAC 两个分支。若已明确要求双基准，依次执行两支。先用 --plan 记录机时预算，严禁把诊断、先导仿真和正式数据混算。使用相同基础检查点，锁定选点后做独立成功率测试。检查两份离线看板并登记改动或缺失。最后导出并校验 results.txt，只给我这一个原始 TXT 文件。
+
+**已有服务器数据**　按 [agent.md 第 3 节](agent.md) 继续，复用前先核对代码、硬件、检查点和协议。正式阶段目录不可互相覆盖。第三、四层支持同协议续跑。
+
+**阅读顺序**　[课程报告](report.pdf) → [选择训练分支](POLICY.md) → [从 CSV 读时间线](TIMELINE.md) → [约束与多目标搜索](SEARCH.md) → [滚动调度](ROLLING.md) → [交互图](optimization.html)。未填入数据的图只说明机制。

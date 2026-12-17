@@ -27,10 +27,11 @@ python schedule_plot.py --events charts/ppo/events.csv --flows charts/ppo/flows.
 RUN=runs/diagnostic/121-fp32-0123-101
 python schedule_plot.py --run "$RUN" --cycles 12 13 --compact --out charts/sac.svg
 python build_dashboard.py runs
-python export_results.py --out vla-results.zip
+python results_txt.py
+python results_txt.py check results.txt
 ```
 
-带 costs.csv 的运行会在看板中嵌入诊断图，并在结果压缩包内生成各自的 chart/events.csv、chart/flows.csv 和 chart/schedule.svg。自动图选择中间两个采集周期的时间窗，显示该窗口的全部并发事件，默认仅保留数据交接边。普通计时只提供主机阶段，用 --run 可以单独重画。训练脚本不在正式时间窗口内绘图。
+服务器看板默认预览中间两个采集周期。回传的 [results.txt](RESULTS.md) 为每次诊断保留一个窗口。PPO 优先保留有 GAE、更新和策略发布的轮次边界，SAC 保留中部采集周期及同窗事件。接收端执行 `python results_txt.py rebuild results.txt --out recovered` 可生成 trace-编号/events.csv、flows.csv 与 schedule.svg。图中默认仅显示数据交接箭头，表中另含有证据的执行依赖。普通计时只提供主机阶段，用 --run 可以单独重画。训练脚本不在正式时间窗口内绘图。
 
 ## 接入其他训练框架
 
@@ -78,3 +79,9 @@ python schedule_plot.py --events examples/schedule/ppo_events.csv --flows exampl
 - --flow-mode 可选 all、data、none。边太多时缩小窗口，超过 60 条边省略编号气泡，事件超过 1800 个要求缩窗。--compact 隐藏没有活动的行。默认保留输入中出现的全部泳道。
 - 同设备同模块发生重叠时自动分行，右列以当前时间窗内区间并集为准。不同模块的行不能直接相加。极短区间只画细线，真实持续时间保留在悬浮提示里。
 - costs.csv 使用同步诊断墙钟时长，含等待。普通 timeline.csv 只标 Host。设备标签指调用所关联的设备，联合区间保留为 GPU 2+3。GPU 真实内核、真实 DMA 和 CUDA 上下文切换需 profiler 的带时间戳轨迹。适配器不会依据卡位或事件相邻关系猜测 P2P 传输。
+
+## 在线调度的两种时间尺度
+
+`python opt_study.py view` 从各阶段 study.json 生成 runs/optimization.html 和合并 decisions.csv。选择第四层、场景、策略与种子，横轴为应用起点后的秒数，四条设备轨道按每窗的实际角色着色。查看辅助卡变化、决策与切换标记、预测和实测时间，再保存 SVG。收到 results.txt 后可在 recovered/optimization.html 重画相同窗口。
+
+细看单次运行时，仍可用本手册的 trace_adapter.py 读取 runs/dyn_ppo/标签 或 runs/dyn_sac/标签。timeline.csv 中 schedule_decision 是边界的决策与显存检查，role_switch 是发生切换时的主机同步区间。它们用同一时间原点。设备分工不能推导出内核的起止或真实 PCIe 字节数。逐模块流转优先看单独采集的诊断轨迹，第四层正式运行不启用同步诊断。

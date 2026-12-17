@@ -1,22 +1,25 @@
-# 四卡训练调度实验室
+# 四卡 VLA 训练调度实验室 · v4
 
-**v3 的两个入口**　[从 CSV 画设备与数据流时间线](TIMELINE.md) · [确认策略语义和研究分支](POLICY.md)。SAC 和同步 PPO 都是可选残差负载。下方教学复现与原回放模型只适用于 SAC。
+研究目标是在同样的任务、学习工作量和硬件预算下，选择 GPU 分工，并判断训练途中切换辅助卡能否节省时间。先看 [八页报告](report.pdf)、[可编辑 Word](report.docx) 和 [优化看板](optimization.html)。看板初始只展示机制，读入服务器结果后显示测量值。
 
-[先读服务器交接](START_HERE.md) · [打开硬件看板](hardware.html) · [查看硬件对照实验](HARDWARE.md)
+| 层次 | 要回答的问题 | 入口 |
+|---|---|---|
+| 1 | 把一批拆成两组，再重叠仿真与推理，各需要付出多少代价？ | [时间线](TIMELINE.md) · [硬件诊断](HARDWARE.md) |
+| 2 | 三种分卡与三种时序组成九个点，只测四点能否选到合适方案？ | study.py placement、tune · [策略语义](POLICY.md) |
+| 3 | 显存、CPU 和链路有上限时，哪个搜索器更快找到可行方案？耗时、能耗和上传量怎样权衡？ | [约束贝叶斯优化与 NSGA-II](SEARCH.md) · opt_study.py search |
+| 4 | 看到瓶颈变化后，切换 GPU 2 的活动角色是否值得？ | [滚动时域调度](ROLLING.md) · opt_study.py rolling |
 
-看板按数据形状计算主机与 GPU 之间的有效载荷。正式实验采集拓扑、整卡显存和利用率、进程显存、CPU 线程、回放与学习时间。按 `python build_dashboard.py runs` 生成可离线打开的 `runs/dashboard.html`，对照分析按种子配对。仅使用 Python 标准库生成页面，浏览器无需联网。
+[从这里开始](START_HERE.md) · [服务器 Agent 手册](agent.md) · [数据与仿真](DATA_CONTRACT.md) · [单文件回传](RESULTS.md) · [复现核验](REPRODUCE.md)
 
-**服务器执行版 v3.0**　从 [DATA_CONTRACT.md](DATA_CONTRACT.md) 和 [agent.md](agent.md) 开始。正式数据为随包的 PickCube-v1 PPO 关节增量轨迹。下面的本地教学流程为可选阅读，服务器不需要重跑旧 CPU 实验。
+任务采用 ManiSkill PickCube-v1、Panda、LeRobot SmolVLA。完整包随附原始示范，轻量包须使用同一份压缩文件。冻结基础模型，分别支持残差 PPO 和 SAC。按实际样本复用规则选择负载，两个分支独立统计。服务器训练结束后，只回传 **results.txt**。读取旧版 TXT 和复用已有实验的边界见 RESULTS.md。
 
-课程报告见 [PDF](report.pdf) 和 [可编辑 Word](report.docx)。复现实验数据请阅读 [REPRODUCE.md](REPRODUCE.md)。下文的交互演示和 CPU 流程是辅助材料，服务器配置另见 agent.md。
+[硬件看板](hardware.html) 由 `python build_dashboard.py runs` 填入诊断与前两层数据。[优化看板](optimization.html) 由 `python opt_study.py view` 填入后两层数据。两份结果都在 runs 下，均可离线打开。回传后也能按 TXT 重建。当前报告只有历史虚拟实验的定量结果，新增四卡比较待服务器完成。
 
-建议按以下顺序学习。
+## 辅助教学材料
 
-1. 打开 **teaching.html**。时间游标放在 12 ms，找出 A 和 B 各自在做什么，再点击“回放变慢”。数字是可调假设。
-2. 读 **guide.pdf** 和 **report.md**，了解依赖、批量效率、回放和训练的关系。旧 index.html 仅用于解释稳态容量上界。
-3. 先在 CPU 验证顺序和更新数，再把本目录交给服务器 Agent，按 **agent.md** 操作。请勿将 CPU 结果作为 GPU 结果。此项目不操作真实机器人。
+teaching.html、guide.pdf 和 index.html 沿用早期的回放模型与假设数值。它们用于理解依赖和容量上界。下面的旧 CPU 演示按需阅读，服务器无须重跑。
 
-## 本地复现
+## 早期 CPU 演示的复现
 
 使用 Python 3.10+、PyTorch 2.x、NumPy。运行目录为 vla-rl。每次命令使用新输出目录。
 
@@ -41,6 +44,9 @@ python study.py placement runs/preview --mode vla --algorithm sac --plan
 | train.py | 采集线程、容量 2 的交付队列、更新节奏、权重发布、计时。--groups 2 默认串行，另加 --pipeline 即可流水。 |
 | sac.py、scheduler.py | 环形回放、双 Q、固定温度 SAC、更新欠额。scheduler.py 的 example.csv 模式仅作说明。 |
 | study.py、profile_plan.py | 配对实验、串行测量驱动的流水预测、独立检验。 |
+| advanced_search.py、opt_metrics.py | 约束搜索、非支配排序、功率积分和硬件约束。 |
+| rolling.py、opt_study.py | 边界决策与活动角色切换、服务器试验、续跑和评价。 |
+| opt_contract.py、results_txt.py | 重新核对决策和复测映射，往返单文件，导出配对、曲线、图和附录。 |
 | optimize.py | 等预算随机、邻域贪心、模拟退火和离散 GP-UCB。旧版 search.py 只作历史对照。 |
 | convert.py | 重放后的 Panda PickCube 示范转为 LeRobot 数据。不能直接生成基础权重。 |
 | checks/rollout、checks/closed、checks/tune | 本机 CPU 实际采集日志。模型权重未打包。 |

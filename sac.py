@@ -70,6 +70,18 @@ class SAC:
         self.opt_q = torch.optim.Adam(self.critic.parameters(),lr=3e-4)
         self.alpha, self.gamma, self.tau = .05,.99,.005
 
+    def prepare_helper(self, helper):
+        if len(self.devices) != 1 or self.device == helper or hasattr(self, '_dual'):
+            raise RuntimeError('rolling requires one primary and one new learner helper')
+        self._dual_devices = [self.device, helper]
+        self._single = (self.actor, self.critic, self.target)
+        self._dual = tuple(nn.DataParallel(m, device_ids=self._dual_devices) for m in self._single)
+
+    def set_helper(self, active):
+        # The actor, twin Q, target and optimizer states never change identity.
+        self.pi, self.q, self.tq = self._dual if active else self._single
+        self.devices = self._dual_devices if active else [self.device]
+
     def update(self, batch):
         s,a,r,ns,terminated,truncated,version = batch
         if self.costs:

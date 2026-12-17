@@ -2,7 +2,7 @@
 
 本手册补充 [AGENTS.md](AGENTS.md) 和 [DATA_CONTRACT.md](DATA_CONTRACT.md)。所有命令均在分到四张整卡的同一台 Linux 服务器上执行，工作目录为本项目根目录，示例使用 Bash。只做 PickCube-v1 仿真。先确定每张卡能容纳哪些角色，再找出限制闭环吞吐的环节，最后在可行集合内搜索调度参数。
 
-## v3 的负载约定
+## v4 的负载约定
 
 先按 [POLICY.md](POLICY.md) 和 [agent.md](agent.md) 核对实际任务。本文的回放路径、欠额、发布频次、预热及命令示例具体针对 SAC。硬件探测、CPU 采样、时钟和链路方法两支通用。若选择 PPO，io、topology、cpu_small、cpu_full 对应目录均加 ppo_ 前缀，保留每条命令的 stage，改为 --algorithm ppo --rollout-size 512 --epochs 4，去掉 --warmup 与 --limit。每个正式运行 512 次联合优化。对照使用同样的全局批量与 16 个环境。
 
@@ -16,7 +16,8 @@
 | 2 | 模型、相机、动作和更新次数是否正确？ | 按数据协议确定唯一的 `CKPT`，做单卡和四卡冒烟，再运行 `runs/diagnostic` |
 | 3 | 拆组和流水各带来什么变化？ | 按 AGENTS 执行 `rollout`、`closed`、`placement` 及成本预测 |
 | 4 | 瓶颈来自传输、卡位还是 CPU 供给？ | 分别运行 `io`、`topology`、`cpu_small` 与 `cpu_full`，每次仅改变指定因素 |
-| 5 | 满足资源约束时哪种配置最好？ | 预检、冻结排除清单，执行 `tune` 和独立成功率测试，汇总并导出 |
+| 5 | 满足资源约束时哪种配置最好？ | 预检、冻结排除清单，执行 `tune` |
+| 6 | 约束和切换开销改变了什么？ | 按 agent.md 进行第三、四层、独立测试与 TXT 校验 |
 
 各次运行使用新目录。不要与监督训练、数据重放、链路探测或其他试验并发。每条 `study.py` 命令可先追加 `--plan` 查看启动次数上限。它只检查参数和计划，不能验证显存。记录未完成的阶段、错误与消耗，不能用已有演示数据补缺。
 
@@ -179,7 +180,8 @@ taskset -c "${CPU_FULL:?}" python study.py closed runs/cpu_full --mode vla --alg
 
 1. `whole → split` 同时改变每批规模、进程数、上下文数和 IPC 次数，量到的是拆组总成本。`split → pipe` 在组数不变时观察跨组重叠的净收益。主机计时重叠不能证明 GPU 同时执行。当前只有一条仿真提交路径，组数增加并不产生同一仿真卡上的并行推进。
 2. `host_threads.csv` 的主动、被动切换累计值只描述 Linux 线程。对同一线程身份取差并按时间归一。GPU 上下文切换需设备调度轨迹支持。仅见 CUDA 空档时不能分离调度、等待和上下文切换。策略快照和 CPU 安装另计。
-3. 布局在进程启动时固定。`process_s − seconds` 包含加载、初始化、保存和退出等开销，不能当作在线迁移时间。若未来支持热迁移，需单测停止采集、排空或保存队列、模型与优化器状态、环境与回放状态、跨卡复制、恢复和重新预热的端到端停顿 `T_switch`。只有在目标布局可行、质量相当，且剩余 N 条经验预计节省的 `N × (1/R_old − 1/R_new)` 大于停顿和误差余量时才考虑迁移。R 为相同口径的稳定吞吐。当前实验不声称已实现在线热迁移。
+3. 前三层在进程启动时固定角色。process_s 减 seconds 包括初始化、保存与退出。第四层让逻辑卡 2 在辅助推理和第二学习设备间切换，保留冻结副本、仿真上下文、回放和学习主状态。显存预留需同时考虑驻留副本与学习临时分配。一次切换的 switch_s 包含相关 GPU 的同步、活动路径变更和再次同步。环境和优化器没有跨卡搬迁。按 [ROLLING.md](ROLLING.md) 核对窗口、屏障、延迟和决策开销。
+4. 第三、四层由 [opt_study.py](opt_study.py) 读取四张卡按方向校准的 E16 普通主存复制中位数。用仿真卡的 uint8 D2H 和推理卡对应格式的 H2D 估计图像服务时间。初始编码只计上传，重置额外编码计入。实测秒数包含并行重叠，不能直接减去该估计值。能耗只覆盖应用窗口内四张卡的功率积分，排除 CPU 和启动期。显存取进程全程整卡采样的最小余量，动态另做每窗边界检查。
 
 ### SAC 扩展搜索的排除清单（可选，独立于 matched 对照）
 
@@ -207,11 +209,12 @@ python study.py tune runs/sac_expanded --grid sac-expanded --mode vla --algorith
 
 1. 检查阶段日志、`monitor_errors.csv`、`windows.csv` 和每次运行的 `host_info.json`。缺 UUID、越界卡号、初始化失败、Vulkan 设备不匹配、计数失衡或 NaN 时先排查。监控缺失不能解释为零占用。若主机监控不可用，可在新目录统一加 `--no-host-monitor` 复测并披露缺失。若只有同步诊断失败，先查日志与显存，再用同配置关闭诊断定位，无法复现的阶段归因留空。
 2. 主结果用 `measurements.csv` 的 `rate = transitions / seconds`，覆盖预热及末尾排空。另报 `process_s` 和 `summary.json` 中预热后的 `transitions_s`，不要混用分母。配对增益为同种子 `100 × (R_test / R_ref − 1)`。同时列 P95 采集时延、每步额外重置推理、版本差、设备显存余量和 CPU 限流。四次重复只支持描述本轮波动，独立成功率测试按数据协议执行。
-3. 在服务器项目根目录执行下列命令。离线打开 `runs/dashboard.html`，返回原始表核查异常。导出前检查脱敏和缺失项，只交付获准的结果，模型、轨迹和原始 profiler 记录留在服务器。
+3. 按 [agent.md](agent.md) 第 5 节在服务器项目根目录执行下列命令，只回传 results.txt。离线打开 `runs/dashboard.html`，返回原始表核查异常。导出前检查脱敏和缺失项，只交付获准的结果，模型、轨迹和原始 profiler 记录留在服务器。
 
 ```bash
 python build_dashboard.py runs
-python export_results.py --out vla-results.zip
+python results_txt.py
+python results_txt.py check results.txt
 ```
 
 ## 七、设备资料与验收边界

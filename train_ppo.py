@@ -14,6 +14,7 @@ from backend import Costs, Frozen, Groups, Mani, Toy
 from ppo import (CLIP, GAMMA, GAE_LAMBDA, LR, MAX_NORM, SCALE, VALUE_WEIGHT,
                  PPO, Step, act, prepare)
 from train import write_timeline
+from rolling import Rolling, read_config
 
 
 ROUND_FIELDS = (
@@ -42,6 +43,7 @@ def parse(argv=None):
     p.add_argument('--batch', type=int, default=64, help='global optimizer minibatch')
     p.add_argument('--image-transfer', choices=('fp32', 'uint8'), default='fp32')
     p.add_argument('--diagnose', action='store_true', help='adds GPU barriers, exclude from rankings')
+    p.add_argument('--rolling-config', type=Path, help='layer 4 rolling policy JSON')
     a = p.parse_args(argv)
     if a.mode == 'vla' and not a.checkpoint:
         p.error('VLA requires a matching --checkpoint')
@@ -61,6 +63,8 @@ def parse(argv=None):
         p.error('split each group and the global optimizer batch evenly across devices')
     if a.pipeline and a.groups == 1:
         p.error('--pipeline requires at least two groups')
+    if a.rolling_config is not None:
+        a.rolling_config = read_config(a, 'ppo')
     return a
 
 
@@ -86,9 +90,10 @@ def placement(a):
 
 class Collector:
     """Carries the simulator state, never a training sample, across versions."""
-    def __init__(self, args, env, base, old, costs, events):
+    def __init__(self, args, env, base, old, costs, events, rolling=None):
         self.a, self.env, self.base = args, env, base
         self.old, self.costs, self.events = old, costs, events
+        self.rolling = rolling
         self.rng = torch.Generator().manual_seed(args.seed+7)
         self.state = None
         self.cycle = 0
@@ -125,6 +130,8 @@ class Collector:
         episodes = wins = 0
         reward_sum = sim_wait = 0.
         for _ in range(self.a.rollout_size // self.a.envs):
+            if self.rolling:
+                self.rolling.arm()
             if self.costs:
                 self.costs.set_position(self.cycle, -1)
             start = clock()
@@ -189,13 +196,16 @@ def run(a):
         env = Groups(build, a.groups, a.pipeline)
         cleanup.callback(env.close)
         events = []
-        collector = Collector(a, env, base, learner.old, costs, events)
+        rolling = Rolling(a, base, learner, roles) if getattr(a, 'rolling_config', None) else None
+        collector = Collector(a, env, base, learner.old, costs, events, rolling)
         rounds = a.steps // a.rollout_size
         episodes = wins = updates = 0
         reward = 0.
         totals = dict(collect_s=0., sim_wait_s=0., gae_s=0., update_s=0., sync_s=0.)
         app_start = utc()
         start = clock()
+        if rolling:
+            rolling.begin(start)
         with (a.out/'rounds.csv').open('w', newline='') as f:
             writer = csv.writer(f)
             writer.writerow(ROUND_FIELDS)
@@ -240,6 +250,11 @@ def run(a):
                                  len(metrics), updates, ends, ok, score, *times.values(), synced-begin,
                                  *torch.stack(metrics).mean(0).tolist()])
                 f.flush()
+                if rolling:
+                    # No further collection until the new version is visible.
+                    rolling.finish(cycle=cycle, version=version+1, updates=updates, pending=0,
+                                   collect_s=collected-begin, learn_s=synced-collected,
+                                   wait_s=wait, events=events)
         end = clock()
         app_end = utc()
         if updates != a.steps // a.batch * a.epochs or collector.cycle*a.envs != a.steps:
@@ -256,6 +271,8 @@ def run(a):
                       transitions_s=a.steps/(end-start), updates_s=updates/(end-start),
                       episodes=episodes, successes=wins, success_rate=wins/episodes if episodes else None,
                       mean_step_reward=reward/a.steps, **totals, **timing)
+        if rolling:
+            report.update(rolling.summary())
         (a.out/'summary.json').write_text(json.dumps(report, indent=2))
         print(json.dumps(report))
 

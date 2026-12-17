@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 from queue import Queue, Full
-from threading import Thread, Event
+from threading import Thread, Event, Barrier
 from time import perf_counter as clock
 import traceback
 import torch
@@ -13,6 +13,7 @@ from torch.nn import functional as F
 from backend import Toy, Mani, Frozen, Groups, Costs, payload_bytes
 from sac import SAC, Replay, draw, net
 from scheduler import Budget
+from rolling import Rolling, read_config
 
 
 def parse():
@@ -46,6 +47,7 @@ def parse():
     p.add_argument('--scale',type=float,default=.25)
     p.add_argument('--eval-actor',type=Path,help='evaluate saved residual, no updates')
     p.add_argument('--base-only',action='store_true',help='evaluate base policy, no residual')
+    p.add_argument('--rolling-config',type=Path,help='layer 4 rolling policy JSON')
     a=p.parse_args()
     if a.mode=='vla' and not (a.algorithm or a.base_only or a.eval_actor):
         p.error('name --algorithm sac explicitly, or use train_ppo.py for synchronous PPO')
@@ -74,6 +76,8 @@ def parse():
         p.error('--pipeline requires at least two independent groups')
     if any(a.envs%(a.groups*int(n)) for n in a.layout[:2]):
         p.error('each group must split evenly over both the simulation and inference devices')
+    if a.rolling_config is not None:
+        a.rolling_config=read_config(a,'sac')
     return a
 
 
@@ -157,6 +161,17 @@ def run(a):
     replay_age=0.
     mailbox=Queue(maxsize=2)
     halt=Event()
+    # The second rendezvous holds collection until replay debt is fully paid
+    # and all active routes have been set. No worker crosses the cut early.
+    rolling=None
+    if getattr(a,'rolling_config',None):
+        try:
+            rolling=Rolling(a,base,model,roles)
+        except BaseException:
+            env.close()
+            base.close()
+            raise
+    gate=Barrier(2,timeout=600) if rolling else None
     def snapshot():
         if costs:
             begin=clock()
@@ -208,6 +223,9 @@ def run(a):
             for cycle in range(a.steps//a.envs):
                 if halt.is_set():
                     return
+                if rolling:
+                    cycle_start=clock()
+                    rolling.arm()
                 if costs:
                     costs.set_position(cycle,-1)
                 v,weights=latest
@@ -237,8 +255,12 @@ def run(a):
                     costs.set_position(cycle,-1)
                 done=t|tr
                 fields=(s,z,r[:,None],ns,t[:,None],tr[:,None],torch.full((len(s),1),v))
-                put((fields,int(done.sum()),int((success & done).sum()),*elapsed))
+                service_s=clock()-cycle_start if rolling else 0.
+                put((fields,int(done.sum()),int((success & done).sum()),*elapsed,service_s))
                 s=following
+                if rolling and (cycle+1)*a.envs % rolling.cfg['window']==0:
+                    gate.wait()
+                    gate.wait()
         except BaseException:
             put(traceback.format_exc())
 
@@ -249,6 +271,9 @@ def run(a):
     app_start=datetime.now(timezone.utc).isoformat(timespec='microseconds')
     start=clock()
     measured=start
+    if rolling:
+        rolling.begin(start)
+        win_collect=win_learn=previous_wait=0.
     thread.start()
     try:
         with (a.out/'trace.csv').open('w',newline='') as f:
@@ -266,7 +291,13 @@ def run(a):
                     costs.add('queue_get',before,a.envs)
                 if isinstance(item,str):
                     raise RuntimeError(item)
-                fields,ends,ok,dt,de=item
+                fields,ends,ok,dt,de,service_s=item
+                boundary=rolling and inserted % rolling.cfg['window']==0
+                if boundary:
+                    gate.wait()
+                if rolling:
+                    win_collect+=service_s
+                    work_start=clock()
                 step_time+=dt
                 encode_time+=de
                 episodes+=ends
@@ -283,7 +314,7 @@ def run(a):
                         measured=clock()
                     # At high watermark stop consuming the bounded queue until half drained.
                     high=budget.pause_producer(a.limit)
-                    floor=0 if inserted==a.steps else a.limit//2 if high else max(0,budget.pending-1)
+                    floor=0 if boundary or inserted==a.steps else a.limit//2 if high else max(0,budget.pending-1)
                     while budget.pending>floor:
                         t0=clock()
                         batch=replay.sample(a.batch)
@@ -300,10 +331,19 @@ def run(a):
                         budget.complete()
                         if budget.done%a.sync==0:
                             latest=(latest[0]+1,snapshot())
+                if rolling:
+                    win_learn+=clock()-work_start
                 w.writerow([clock()-start,inserted,budget.done,budget.pending,latest[0],
                     fields[-1][0].item(),episodes,wins,reward,wait,sample_time,train_time,
                     step_time,encode_time,replay_age,*losses,int(high)])
                 f.flush()
+                if boundary:
+                    rolling.finish(cycle=cycle,version=latest[0],updates=budget.done,
+                                   pending=budget.pending,collect_s=win_collect,learn_s=win_learn,
+                                   wait_s=wait-previous_wait,events=learner_events)
+                    win_collect=win_learn=0.
+                    previous_wait=wait
+                    gate.wait()
         end=clock()
         app_end=datetime.now(timezone.utc).isoformat(timespec='microseconds')
         assert budget.pending==0
@@ -322,10 +362,14 @@ def run(a):
             transitions_s=(a.steps-(0 if evaluation else a.warmup))/(end-measured),
             updates_s=budget.done/(end-measured),episodes=episodes,successes=wins,
             success_rate=wins/episodes if episodes else None,mean_step_reward=reward/a.steps)
+        if rolling:
+            report.update(rolling.summary())
         (a.out/'summary.json').write_text(json.dumps(report,indent=2))
         print(json.dumps(report))
     finally:
         halt.set()
+        if gate:
+            gate.abort()
         thread.join()
         env.close()
         if base:

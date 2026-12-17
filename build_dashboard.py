@@ -89,6 +89,26 @@ def collect_pairs(root):
     return groups
 
 
+def preflight_checks(root):
+    folder=root/'preflight'
+    checks=[]
+    if not folder.is_symlink():
+        for trial in sorted(folder.glob('*')):
+            if trial.is_symlink() or not trial.is_dir():
+                continue
+            row=_json(trial/'headroom.json')
+            if not row or not isinstance(row.get('point'),list):
+                continue
+            checks.append(dict(tag=_label(trial.name),point=row['point'],algorithm=_label(row.get('algorithm')),
+                               matched_point=row.get('matched_point'),pipeline=row.get('pipeline'),
+                               gpu_order=_label(row.get('gpu_order')),image_transfer=_label(row.get('image_transfer')),
+                               status=_label(row.get('status')),
+                               reserve=_number(row.get('minimum_free_mib')),
+                               cards=[{k:c.get(k) for k in ('uuid','min_free_mib','samples','app_samples','max_gap_s')}
+                                      for c in row.get('cards',[])]))
+    return checks
+
+
 def render(root):
     root=Path(root)
     payload=collect(root)
@@ -104,21 +124,12 @@ def render(root):
             print('Check timeline:',folder,exc)
     add_traces(root,payload)
     payload.update(hardware=hardware(root),pairs=collect_pairs(root))
-    folder=root/'preflight'
-    checks=[]
-    if not folder.is_symlink():
-        for trial in sorted(folder.glob('*')):
-            if trial.is_symlink() or not trial.is_dir():
-                continue
-            row=_json(trial/'headroom.json')
-            if not row or not isinstance(row.get('point'),list):
-                continue
-            checks.append(dict(tag=_label(trial.name),point=row['point'],algorithm=_label(row.get('algorithm')),
-                               status=_label(row.get('status')),
-                               reserve=_number(row.get('minimum_free_mib')),
-                               cards=[{k:c.get(k) for k in ('uuid','min_free_mib','samples','app_samples','max_gap_s')}
-                                      for c in row.get('cards',[])]))
-    payload['preflight']=checks
+    payload['preflight']=preflight_checks(root)
+    return render_payload(payload)
+
+
+def render_payload(payload):
+    """Use the same template when restoring a compact, offline TXT export."""
     serialized=json.dumps(payload,ensure_ascii=False,allow_nan=False,separators=(',',':'))
     serialized=serialized.replace('<',r'\u003c').replace('>',r'\u003e').replace('&',r'\u0026')
     template=TEMPLATE.read_text(encoding='utf-8')

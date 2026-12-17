@@ -1,10 +1,10 @@
-# VLA 调度实验数据与结果接口 v3.0
+# VLA 调度实验数据与结果接口 v4.0
 
-本协议确定单机四张 RTX 6000D 的正式实验。以仓库 vla-rl/ 为当前目录。训练数据、检查点和测试结果均在服务器生成或读取。论文中已有的归一化离散事件仿真和 CPU 测试是方法验证，不能当作本协议的实测。
+本协议确定单机四张 RTX 6000D 的正式实验。以仓库 vla-rl/ 为当前目录。训练数据、检查点和测试结果均在服务器生成或读取。已有的离散事件仿真和早期 CPU 原型测试是方法验证，不能当作本协议的实测。
 
-## v3 接口分流
+## 负载与阶段分流
 
-[POLICY.md](POLICY.md) 说明两种参考负载及其边界。第 1–3 节数据准备和第 5 节独立评估共用。第 4 节和第 6–8 节涉及回放、UTD、欠额与 1792 次更新的内容限于 SAC。主算法初值为空。使用 [agent.md](agent.md) 的 v3 命令。时间图见 [TIMELINE.md](TIMELINE.md)。
+[POLICY.md](POLICY.md) 说明两种参考负载及其边界。第 1–3 节数据准备和第 5 节独立评估共用。第 4 节和第 6–8 节涉及回放、UTD、欠额与 1792 次更新的内容限于 SAC。主算法初值为空。使用 [agent.md](agent.md) 的 v4 命令。第三、四层专用目录见第 10 节。时间图见 [TIMELINE.md](TIMELINE.md)。
 
 ## 1. 数据和权重从哪里来
 
@@ -108,7 +108,7 @@ python evaluate_pickcube.py runs/test/selected-101 --checkpoint "$CKPT" --eval-a
 
 ## 6. 结果回传接口
 
-从项目根目录复制以下结构，提交轻量结果包即可。runs 下目录与命令保持一致。除特别标记外，CSV 采用 UTF-8、首行为字段名，计时单位为秒，*_ms 为毫秒，比例在 [0,1] 内，*_pct 为百分数。
+以下是服务器保留的源文件。用户只需回传第 7 节生成的 results.txt。runs 下目录与命令保持一致。除特别标记外，CSV 采用 UTF-8、首行为字段名，计时单位为秒，*_ms 为毫秒，比例在 [0,1] 内，*_pct 为百分数。
 
 | 相对路径 | 谁生成 | 必须包含 |
 |---|---|---|
@@ -127,19 +127,20 @@ python evaluate_pickcube.py runs/test/selected-101 --checkpoint "$CKPT" --eval-a
 
 **不需要回传**　原始 ZIP、H5、视频、模型权重、缓存、回放池、密钥和带私人目录的全量配置。回传前保留配置中的必要参数，对用户名、绝对路径和令牌脱敏。日志只能证明已实际完成的层级，未跑的阶段标为未执行。
 
-## 7. 自动计时与归档
+## 7. 自动计时与单文件交付
 
 在服务器上执行 study.py 前，通过 nvidia-smi -L 和作业分配记录核对四张卡。保持 CUDA_VISIBLE_DEVICES 不变，设置 VLA_GPU_UUIDS 为实际分配的四个完整 GPU UUID，以逗号分隔。不能把共享机器上的全部卡都填入。各阶段的 telemetry.py 在作业子进程启动和结束时写入 windows.csv，并在运行中约每秒记录一次 gpu.csv。时间窗口覆盖进程启动、加载、采集、更新和退出，不等同于应用内 seconds。若设备不可见或未设置 UUID，监控错误记入 monitor_errors.csv，训练数据仍会保留。
 
-运行结束后，确认 runs/manifest.json 已填写，输出目录沿用协议，再执行：
+运行结束后，确认 runs/manifest.json 已填写，按 [agent.md](agent.md) 第 5 节导出并校验。
 
 ```bash
-python export_results.py --out vla-results.zip
+python results_txt.py
+python results_txt.py check results.txt
 ```
 
-导出器只收集规定的指标文件，JSON 中的绝对路径会缩短。export_check.json 会列出缺失阶段、异常工作量和评估种子问题。它是完整性初检，不保证指标语义正确；仍需人工核对表内活动 GPU、实验对应关系、配置中的敏感字段与模型一致性。ZIP 只写入新文件。部分实验也可以导出，务必保留缺失提示。交付给报告撰写方的文件为 vla-results.zip。
+唯一回传文件为项目根目录的 **results.txt**。这是一个带 SHA-256 校验的 UTF-8 文本。它保留每个训练种子的计量结果、验证映射和诊断窗口。缺测和失败保留告警。接收端使用 `python results_txt.py rebuild results.txt --out recovered` 重建表格、图和附录，详见 [RESULTS.md](RESULTS.md)。服务器保留原始记录。旧版 export_results.py 仅供服务器内部另行归档。
 
-## 8. 硬件数据与图表接口 v3.0
+## 8. 硬件数据与图表接口 v4.0
 
 硬件对照沿用前 7 节的任务、模型和交付规则。以下相对路径都从 runs 开始。正式运行的完整主键是阶段目录和 tag。跨配置比较用相同 seed，跨监控流按 UTC 时间与 GPU UUID 对齐。不得按 CSV 行号匹配。实验命令和异常处理见 [HARDWARE.md](HARDWARE.md)。
 
@@ -155,7 +156,7 @@ python export_results.py --out vla-results.zip
 | diagnostic/运行名/costs.csv | phase、pid、device、start_s、end_s、elapsed_ms、payload_bytes、items、cycle、group | 主机事件时长按阶段与设备分组。P95 取排序后第一项满足累计比例至少 95% 的值。样本处理速度用总 items 除以总服务秒数 |
 | preflight/候选名/headroom.json | point、status、minimum_free_mib、cards。各卡记录 peak_used_mib、min_free_mib、samples、app_samples、max_gap_s | 计入启动在内的进程窗口，用于搜索前核查，不用于排名 |
 | tune/excluded.json | 由 --exclude 接收并冻结的配置列表，每项为 [layout,K,E,H] | 排除原因、阈值与证据写入 manifest.json。缺少采样不自动判失败 |
-| dashboard.html | 由 build_dashboard.py 汇总生成的单文件网页，使用内嵌数据和 SVG | 断网可读。导出器用相同模板重新生成 ZIP 内的网页 |
+| dashboard.html | 由 build_dashboard.py 汇总生成的单文件网页，使用内嵌数据和 SVG | 断网可读。接收端按相同模板重建基于摘要的看板 |
 
 各硬件阶段固定使用下列目录名。diagnostic 是 io 的同步短跑，512 条经验、预热 128、96 次更新，仅用于耗时分解。io 是图像格式对照，topology 是物理卡序对照，cpu_small 与 cpu_full 分别在同一 NUMA 节点的两个许可核集合上运行 closed。后四个目录都用正式闭环工作量。运行选择按 measurements.csv，配对比较由 protocol.json 与 rates-*.json 重建，以保留不同方法复用同一候选的映射。
 
@@ -165,10 +166,10 @@ python export_results.py --out vla-results.zip
 
 ```bash
 python build_dashboard.py runs
-python export_results.py --out vla-results.zip
+python results_txt.py check results.txt
 ```
 
-归档保留测量所需的 UUID、总线地址、PID、进程和线程名称。对外分享前依照服务器规定检查这些标识及错误字段。若需要匿名化，先在副本中对所有表和 JSON 采用同一映射，再生成 HTML 与归档。
+上述采样上限适用于服务器看板。TXT 使用逻辑设备别名、局部进程序号和更短的代表窗口。回传前检查自由文本字段。
 
 
 ## 9. 策略分支与调度图表
@@ -176,5 +177,22 @@ python export_results.py --out vla-results.zip
 - runs/manifest.json 在执行前记录 rl.selected_workloads、rl.selection_basis、实际可训练参数、允许版本差与 planned_stages。数据未确认时保留 null 或空数组。纯采集命名为 rollout。SAC 的阶段沿用第 6–8 节，PPO 相应使用 ppo_diagnostic、ppo_closed、ppo_matrix、ppo_tune、ppo_io、ppo_topology、ppo_cpu_small、ppo_cpu_full。按实际计划选填。没有运行的另一支不纳入排名。
 - 每次运行的 config.json、summary.json、measurements.csv 记录 algorithm。后两者给出 policy_regime。SAC 训练用 off_policy，PPO 用 on_policy，纯采集用 inference_only。PPO 不使用 trace.csv。其 rounds.csv 字段为 round、behavior_version、published_version、transitions、total_transitions、updates、total_updates、episodes、successes、reward_sum、collect_s、sim_wait_s、gae_s、update_s、sync_s、round_s、pi_loss、value_loss、approx_kl、clip_fraction。sim_wait_s 已含在 collect_s 内。
 - PPO 缓冲区按 [T,E] 保存 state、潜在残差、旧对数概率、旧价值、奖励、terminated、truncated、重置前 next_state。真正终止不自举，超时使用末帧价值。两种结束均切断跨回合的 GAE。默认每轮 16 个环境各 32 步，在同一轮内随机排列 4 次，每次 8 个小批次。每轮行为版本 v 发布为 v+1，最后一轮更新与发布计入总时间。诊断 1 轮，正式 16 轮。
-- v3 匹配搜索清单按 [layout,K,schedule] 编码，见 agent.md。预检的 matched_point 与硬件手册中扩展搜索使用的 point 字段不同。两种搜索在独立目录进行。PPO 没有回放欠额约束，不使用 profile_plan.py。
+- 第二层匹配搜索清单按 [layout,K,schedule] 编码，见 agent.md。预检的 matched_point 与硬件手册中扩展搜索使用的 point 字段不同。两种搜索在独立目录进行。PPO 没有回放欠额约束，不使用 profile_plan.py。
 - 诊断导出额外提供 chart/events.csv、chart/flows.csv、chart/schedule.svg。每个事件只关联已知设备和时间，跨进程数据交接与执行依赖分别标注。正式计时可按主机时间线独立输出。表头、单位、筛选和重画命令见 TIMELINE.md。
+
+
+## 10. 第三、四层实验记录
+
+两个新阶段沿用第 1–5 节的数据、模型、任务和独立评测种子。无需另选数据集。每个阶段的配置先在 manifest 登记，写明阈值、CPU 核数依据、卡序选择和变更。hardware.runtime_role_migration 在仅固定角色时填 false，启用第四层时填 "resident_helper"。保留上次实验编号、代码版本与差异，不能混用互不兼容的测量。
+
+| 相对 runs 的路径 | 生产者与用途 |
+|---|---|
+| opt_ppo、opt_sac 及可选 _r43 等后缀 | 第三层，每个筛选种子一个目录。默认种子 42 无后缀 |
+| dyn_ppo、dyn_sac | 第四层，场景与策略写入 tag。独立于第三层的赢家 |
+| 阶段/study.json | opt_study.py 逐次原子写入。含训练参数、搜索与复测映射、实际运行、失败、硬件与在线决策。complete 只表示计划已执行完毕 |
+| 阶段/protocol.json | 仅服务器保留。续跑时比对代码、检查点标识、设备和链路校准摘要 |
+| 阶段/telemetry/标签/ | gpu.csv、windows.csv、train.log，动态运行另有 rolling.json，测量错误留 measurement_error.txt |
+| 阶段/标签/ | config.json、summary.json、timeline.csv、CPU 采样、actor.pt，PPO 有 rounds.csv，SAC 有 trace.csv，第四层另有 decisions.csv |
+| test/阶段-标签/ | 每个合格的唯一复测权重一份独立评估，冻结基线放在 test/base |
+
+仪表板使用 `python opt_study.py view`。原始数据缺失时不得倒推全程事件。字段、计量与回传见 [RESULTS.md](RESULTS.md)，算法和窗口条件见 [SEARCH.md](SEARCH.md) 与 [ROLLING.md](ROLLING.md)。

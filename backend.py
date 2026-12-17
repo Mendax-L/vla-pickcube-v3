@@ -5,7 +5,7 @@ import json
 import multiprocessing as mp
 import os
 from threading import local
-from time import perf_counter as clock
+from time import perf_counter as clock, sleep
 import traceback
 import torch
 from torch.nn import functional as F
@@ -376,13 +376,29 @@ class Frozen:
                 if costs:
                     costs.add('vla_startup',t0,1,(device,))
         self.pool=ThreadPoolExecutor(len(devices))
+        # Both SmolVLA replicas stay resident throughout a rolling experiment.
+        # Only change the active prefix while all inference jobs are complete.
+        self.active_count=len(devices)
+        self.helper_delay=0.
+        self.helper_slept=0.
+
+    def set_helper(self,active):
+        if len(self.models)!=2 or self.helper_delay:
+            raise RuntimeError('switch requires an idle, dual-replica inference pool')
+        self.active_count=2 if active else 1
 
     @torch.no_grad()
     def part(self,job):
-        (device,m,pre,post,key),q,img,position=job
+        (device,m,pre,post,key),q,img,position,delay=job
         if self.costs:
             self.costs.set_position(*position)
         with torch.cuda.device(device):
+            if delay:
+                # Controlled CPU-side delay before helper submission. The other
+                # inference worker is free to proceed, so this can be hidden.
+                t0=clock()
+                sleep(delay)
+                self.helper_slept+=clock()-t0
             size=m.config.image_features[key].shape[-2:]
             if self.costs:
                 before=clock()
@@ -417,10 +433,13 @@ class Frozen:
             return a.clamp(-1,1)
 
     def __call__(self,q,img):
-        n=len(self.models)
+        n=self.active_count
         position=self.costs.position() if self.costs else None
-        jobs=zip(self.models,q.chunk(n),img.chunk(n),strict=True)
-        return torch.cat(list(self.pool.map(self.part,((*job,position) for job in jobs))))
+        # Arm once per vector step. Resets and further groups cannot reapply it.
+        delay,self.helper_delay=self.helper_delay,0.
+        jobs=zip(self.models[:n],q.chunk(n),img.chunk(n),strict=True)
+        return torch.cat(list(self.pool.map(self.part,((*job,position,delay if i==1 else 0.)
+                                                       for i,job in enumerate(jobs)))))
 
     def close(self):
         self.pool.shutdown()

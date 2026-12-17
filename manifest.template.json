@@ -1,5 +1,7 @@
 {
-  "protocol": "pickcube-scheduling-v3.0",
+  "protocol": "pickcube-scheduling-v4.0",
+  "experiment_id": null,
+  "change_notes": [],
   "status": "not_run",
   "environment": {
     "gpu_model": "RTX 6000D",
@@ -33,7 +35,7 @@
     "memory_preflight_evidence": [],
     "host_monitor_enabled": null,
     "profiler_scope": null,
-    "runtime_role_migration": false
+    "runtime_role_migration": null
   },
   "dataset": {
     "source": "haosulab/ManiSkill_Demonstrations",

@@ -108,6 +108,17 @@ class PPO:
         self.old = ActorCritic(width, action_dim).eval().requires_grad_(False)
         self.publish()
 
+    def prepare_helper(self, helper):
+        if len(self.devices) != 1 or self.device == helper or hasattr(self, '_dual'):
+            raise RuntimeError('rolling requires one primary and one new learner helper')
+        self._dual_devices = [self.device, helper]
+        self._dual = nn.DataParallel(self.model, device_ids=self._dual_devices)
+
+    def set_helper(self, active):
+        # Both call paths point to the same master parameters and Adam state.
+        self.parallel = self._dual if active else self.model
+        self.devices = self._dual_devices if active else [self.device]
+
     @torch.no_grad()
     def publish(self):
         if self.costs:

@@ -36,7 +36,7 @@ def table(s):
         output+=' & '.join(clean(item.strip()) for item in line.strip('|').split('|'))+r'\\'+'\n'
     return output+r'\bottomrule\end{tabular*}\end{center}'
 for para in Path('report.md').read_text().strip().split('\n\n'):
-    if para.startswith(('## 2 ','## 3 ','### 3.3 ','### 3.4 ','### 3.5 ','## 4 ','### 4.2 ','## 5 ')):
+    if para.startswith(('## 2 ','## 3 ','## 4 ','## 5 ','## 6 ','## 7 ','## 参考文献')):
         doc+=r'\newpage'+'\n'
     if para.startswith('# '):
         s=r'\begin{center}{\LARGE\bfseries\color{ink} '+para[2:]+r'}\\[11pt]{\small 姓名\ \rule{24mm}{.4pt}\qquad 学号\ \rule{28mm}{.4pt}\qquad 班级\ \rule{24mm}{.4pt}}\end{center}'

@@ -206,14 +206,14 @@ def _gpu(rows):
         return max((v[key] for v in records if v[key] is not None),default=None)
     def avg(records,key):
         return _mean(v[key] for v in records)
-    cards=[dict(uuid=uuid,used_mib=peak(v,'memory_used_mib'),total_mib=peak(v,'memory_total_mib'),
+    cards=[dict(uuid=uuid,samples=len(v),used_mib=peak(v,'memory_used_mib'),total_mib=peak(v,'memory_total_mib'),
                 util_pct=avg(v,'utilization_pct'),power_w=avg(v,'power_w'))
            for uuid,v in sorted(by_card.items())]
     return cards,{t:dict(util_pct=avg(v,'utilization_pct'),used_mib=peak(v,'memory_used_mib'))
                   for t,v in by_time.items()}
 
 
-def _samples(run,summary,all_gpu,times):
+def _samples(run,summary,all_gpu,times,*,full_series=False):
     fallback=_json(run/'summary.json')
     lo,hi=(_time(summary.get(k) or fallback.get(k)) for k in ('app_start_utc','app_end_utc'))
     if lo is None or hi is None or hi<=lo:
@@ -231,12 +231,12 @@ def _samples(run,summary,all_gpu,times):
         matched.add(at)
         merged[at].update(sample)
     points=sorted(merged)
-    if len(points)>200:
+    if not full_series and len(points)>200:
         points=[points[round(i*(len(points)-1)/199)] for i in range(200)]
     return cards,[dict(t=round(t-lo,6),**{k:merged[t].get(k) for k in SAMPLE_KEYS}) for t in points]
 
 
-def collect(root: Path) -> dict:
+def collect(root: Path, *,full_series=False) -> dict:
     """Collect only recognized measurements; neither raw thread names nor paths leave this module."""
     result=[]
     for name in STAGES:
@@ -260,7 +260,7 @@ def collect(root: Path) -> dict:
             if summary.setdefault('algorithm',expected)!=expected:
                 raise ValueError(f'Wrong algorithm directory for {name}/{tag}')
             rounds=[{k:_number(r.get(k)) for k in ROUND_FIELDS} for r in _rows(run/'rounds.csv')]
-            cards,series=_samples(run,summary,gpu,times)
+            cards,series=_samples(run,summary,gpu,times,full_series=full_series)
             result.append(dict(stage=name,summary=summary,gpus=cards,memory=_memory(run),
                                rounds=rounds,series=series,costs=_costs(run),timeline=_timeline(run)))
     return {'runs':result}

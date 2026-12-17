@@ -1,50 +1,56 @@
-# 实验报告的复现与核验
+# 实验报告的复现与核验 · v4
 
-## 报告结构
+## 从研究问题找到证据
 
-- 引言从 AI 基础设施的资源分配问题引出机器人闭环训练的依赖，相关工作交代既有方法的适用范围。
-- 系统模型区分交付队列与回放池，固定更新量，确定作业结束条件。
-- 研究方法把仿真与推理分组、采样和更新写在同一事件时间轴上。
-- 结果部分用固定单卡学习耗时的配对负载分离回放占比的影响，用相同查询预算检验搜索方法，再以 CPU 短测检查阶段时间不变的假设。
-- 结论区分模型内的调度规律、原型计时和真实四卡验证。
+| 章节 | 主要问题 | 依据 | 当前状态 |
+|---|---|---|---|
+| 1–2 | 同一张卡为什么会有不同用途？哪些量必须保持不变？ | report.md 图 1、表 1，POLICY.md，训练入口和学习器 | 工作量与同步规则已定义，实际环境按 manifest 复核 |
+| 3 | 如何用有限次测量识别可行点？ | SEARCH.md，advanced_search.py，opt_metrics.py，optimization-queries.csv | 模型已实现，需服务器计量 |
+| 4 | 更快是否也更省电？前沿覆盖了多少？ | 表 3，optimization-trials.csv，optimization-data.json 中的 queries 和 pareto | 需四卡功率和图像有效载荷 |
+| 5–6 | 何时重新分配辅助卡？切换开销是否抵消收益？ | 图 2，ROLLING.md，rolling.py，decisions.csv，optimization-pairs.csv | 决策接入两支训练循环，需分别测试自然与扰动场景 |
+| 7.1 | 旧模型中噪声怎样改变搜索效果？ | 表 5，checks/virtual 下四组已归档的 search.csv 和 summary.csv | 仅为历史离散事件证据 |
+| 7.2–8 | 硬件上的调度收益与任务质量如何？ | optimization-results.md、report-results.md、evaluation.csv 和两份看板 | 等待正式结果。尚无四卡性能排名 |
 
-## 复现步骤
+## 服务器实验
 
-在本目录使用 Python 3.12 和 NumPy 2.2.6。前四步无需 GPU、模型或 PyTorch。生成脚本会重写同名统计文件。
+按 [agent.md](agent.md) 记录检查点、版本、数据校验值、测试种子和硬件限制。在新实验目录依次执行共同准备、精度与硬件检查、第一至第四层、独立评价和 TXT 导出。命令和分支选择以该文档为准，禁止同机并发测速。预算不足时记录未完成的层次。不要重复运行旧 CPU 和离散事件实验来替代缺失的四卡结果。
+
+保留原始数据。第三层每个方法的每次查询都计入预算，统计实际用卡量时按真实启动去重。先在完整约束下计算可行集，再重新取三目标非支配集合，分母只用本次已测可行点的合并前沿。复测排除不可行和缺失记录，须同时给出两类数量。第四层每次运行整体是一条样本，16 窗不是 16 次独立重复。以同种子配对，报告各策略相对于两种固定布局的结果，单列规则与不计切换代价的消融。
+
+## 表 5 的历史数据
+
+四组目录依次为 checks/virtual、其下的 random_start、noise5 和 noise10。每个目录的 search.csv 保存四类设定、四种方法与 100 个种子的选择记录。先对同一场景和方法的 gap_pct 取均值，再对四个场景的 mean_gap_pct 等权平均。最后保留两位小数。评分是 100 × (所选点真实模型耗时 / 同场景枚举最短耗时 − 1)，与吞吐提高的分母不同。
+
+每种设定枚举 81 点，四组比较共用最初 324 个服务时间。种子为 0–99，随机初始点和扰动分别偏移 1000 与 2000。相同场景和种子共用观测误差。每次查八个不同点，按带扰动的吞吐选优，再用原始模型评分。涉及 virtual_study.py、optimize.py 和 checks/virtual，不含 v4 的硬件约束、NSGA-II 或滚动决策。早期环境为 Python 3.12、NumPy 2.2.6。若需复算旧研究，先复制历史目录，避免生成脚本覆盖归档。checks/rollout 和 checks/closed 另存早期 CPU 原型，仅用于教学。
+
+## 收到唯一附件后
+
+使用本包的 Python 3.10+ 标准库工具。输出目录必须为新目录。
 
 ```bash
-python virtual_study.py
-python sensitivity.py
-python analyze_report.py
-python -m unittest test_virtual
+python results_txt.py check results.txt
+python results_txt.py rebuild results.txt --out recovered
 ```
 
-表 1 由 virtual_study.py 的 SCENARIOS 给定。每类负载计算 81 个配置，时间单位是无量纲设定，未拟合任何 RTX 设备。全局训练批量为 64，学习端执行 1792 次更新。初始环境和动作视为已就绪，仿真内不计策略副本更新与进程启动开销。模型中的阈值和队列行为与 train.py 一致。两张卡的吞吐倍率是仿真假设，不能与实测数据混合。
+逐项处理 warnings.json。对同一分支、同一场景的共有种子比较。以 optimization-results.md 回填第 7.2 节，联动修订摘要、图注、局限和结论。缺测写明原因。优化看板可以导出 SVG，细粒度流向图由 trace-编号下的 events.csv 和 flows.csv 重画。详见 [RESULTS.md](RESULTS.md)。
 
-表 2 使用 checks/virtual/oracle.csv 的 best_211、best_121、best_112。文中对比的是相同 K、E、H 的后两列，而该文件中 saving_pct 使用不同的固定起点，不能替代正文百分比。图 5 使用 sensitivity.csv 的 saving_pct，按 100 × (1 − T112/T121) 计算。交点由二分法求得。
+## 生成可编辑论文
 
-表 3 分别读取 checks/virtual、random_start、noise5、noise10 下的 search.csv。每种情况包含四种模拟负载 × 四种算法 × 100 个搜索种子。不同情况重用同一组 324 个确定性服务时间，不能把这些虚拟查询称为新增硬件试验。查询种子为 0 至 99，随机起点种子加 1000，误差种子加 2000。同一场景下所有算法共享相同的观测噪声向量。各算法均保留观测吞吐最好的已查配置，事后用无噪声表评价。GP-UCB 固定核和噪声正则由 optimize.py 给出。精确重现时使用相同 Python、数值环境和候选顺序，接近并列时浮点误差可能改变选择。
-
-正文第 4.3 和第 5 节仅使用 checks/rollout 与 checks/closed 下的 18 份本地 CPU 日志，统计量见 checks/report_stats.json。复算脚本对时间区间求并集，保证不会把重叠部分重复相加。完整 CPU 原型采用 PyTorch 2.15.0、单线程张量运算、macOS arm64、Python 3.12.16。重新跑原型的实时时长受系统负载影响，具体命令见 README.md。
-
-## 排版
-
-报告文件为 report.md、report.docx、report.tex、report.pdf。图 1 和图 5 分别由 figures.py 生成的 fig1 和 fig2 渲染，图 2 的独立源文件为 build/hw.tex。图 3 和图 4 为 TIMELINE.md 对应的示意图，附 PNG 用于排版，SVG 用于重画，报告编译使用 XeLaTeX、ctex、Fandol、TikZ、Ghostscript。可编辑 Word 生成器另需 python-docx。正文中三条公式与 Word 的数学对象对应，修改公式后需同步检查 Word 生成器。
+report.md 是文稿源。图 1 和图 2 分别使用 build/decision 与 build/helper，包内已有 TikZ、PDF 和 PNG。修改图形时先用 XeLaTeX 编译相应 tex，再用 Ghostscript 生成同名 PNG。全文需要 XeLaTeX、ctex、Fandol、python-docx。以下命令会写同名文件，先留存上版。
 
 ```bash
-python figures.py
-xelatex -halt-on-error -interaction=nonstopmode -output-directory=build build/hw.tex
-gs -q -dBATCH -dNOPAUSE -sDEVICE=png16m -dTextAlphaBits=4 -dGraphicsAlphaBits=4 -r224 -o build/hw.png build/hw.pdf
 python make_report.py
 python build/word.py
 ```
 
-## 证据核对记录
+PDF 用矢量图，Word 用 PNG 和原生可编辑数学对象。变更公式时同步更新 build/word.py 中的数学对象并检查两个版本。新增实测图时核对图路径、图号和分页。报告首页的姓名、学号和班级留给作者填写。
 
-| 维度与问题 | 核对结果 | 依据与限制 |
-|---|---|---|
-| 研究贡献是否独立？ | 有独立配对实验 | 在保持单卡学习耗时不变时改变回放占比。既有分组思想在引言引文 [3] 中归属原研究。 |
-| 表述和术语是否一致？ | 已核对 | 卡数为固定总量，时间缩短率、吞吐增益和超额时间使用不同分母。图 5 转移一张卡，未增购设备。 |
-| 搜索是否公平？ | 模型内可核验 | 每个方法查询八个不同点；有随机起点与两组观测误差对照。最优点集中在搜索边界，不能外推任意负载。 |
-| 性能是否有所验证？ | 仿真与 CPU 支持；四卡待验证 | 表 2、图 2 仅支持模型内的 15.91%、0.98% 与交点。CPU 测量只支持主机事件重叠及吞吐变化。 |
-| 设计是否覆盖学习质量？ | 尚缺硬件和策略实验 | 未测真实设备与任务成功率。真实服务器验证按 agent.md 执行，不能把时间缩短表述为策略收敛加快。 |
+## 最终核查
+
+| 维度 | 复核标准 |
+|---|---|
+| 研究贡献 | 说明同一训练负载下，作业间选点和作业内控制分别优化什么，注明相关方法出处 |
+| 公平性 | 同一分支的工作量、阈值、启动条件、预算和复测种子匹配，失败计费，重用不重复计样 |
+| 证据 | 区分历史模型、人工延迟、微基准估计、主机时段、整卡采样与真实任务成功率 |
+| 统计 | 报告有效配对数、均值、样本标准差、负结果，单个配对不填标准差。不同搜索种子下同一复测种子不视为独立重复 |
+| 可复现性 | 交叉核验 manifest、查询记录、完整窗口、评估来源、版本标识和 TXT 校验值，复查 PDF 与 Word 图表单位 |

@@ -63,6 +63,8 @@ _PHASES = {
     "ppo_snapshot_d2h": ("sync", "策略发布", "策略快照回传"),
     "ppo_install_cpu": ("sync", "策略发布", "加载新策略"),
     # Host-only stages in train.write_timeline().
+    "schedule_decision": ("cpu", "在线调度", "决策与显存检查"),
+    "role_switch": ("sync", "在线调度", "辅助卡切换"),
     "init": ("infer", "采集", "首次编码"),
     "act": ("cpu", "采集", "动作决策"),
     "step": ("sim", "采集", "仿真与通信"),
