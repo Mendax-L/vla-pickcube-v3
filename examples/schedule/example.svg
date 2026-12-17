@@ -1,0 +1,262 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="877" viewBox="0 0 1640 877" role="img">
+<title>四卡设备时间线  /  仿真、推理与学习</title>
+<desc>示意数据，非服务器实测    ·    异步残差 SAC    ·    112 布局    ·    两个环境组    ·    每组 8 个环境</desc>
+<defs><marker id="arrow" viewBox="0 0 9 8" markerWidth="8" markerHeight="7" refX="8" refY="4" orient="auto-start-reverse"><path d="M0,0 L9,4 L0,8 Z" fill="#243F54"/></marker></defs>
+<rect width="1640" height="877" fill="white"/>
+<g font-family="Noto Sans CJK SC,Source Han Sans SC,PingFang SC,Microsoft YaHei,Arial,sans-serif" fill="#142F46" style="font-variant-numeric:tabular-nums">
+<rect x="0.00" y="0.00" width="1640.0000" height="5.00" fill="#127D75" rx="0.00"/>
+<text x="30.00" y="45.00" fill="#142F46" font-size="26" font-weight="700" text-anchor="start">四卡设备时间线  /  仿真、推理与学习</text>
+<text x="1608.00" y="43.00" fill="#4D6476" font-size="16" font-weight="600" text-anchor="end">0.000 – 45.000 ms</text>
+<text x="31.00" y="76.00" fill="#4D6476" font-size="15" font-weight="400" text-anchor="start">示意数据，非服务器实测    ·    异步残差 SAC    ·    112 布局    ·    两个环境组    ·    每组 8 个环境</text>
+<rect x="24.00" y="96.00" width="1592.0000" height="50.00" fill="#ECF2F5" rx="5.00"/>
+<text x="40.00" y="126.00" fill="#4D6476" font-size="15" font-weight="600" text-anchor="start">设备</text>
+<text x="138.00" y="126.00" fill="#4D6476" font-size="15" font-weight="600" text-anchor="start">模块</text>
+<text x="1605.00" y="126.00" fill="#4D6476" font-size="14" font-weight="600" text-anchor="end">区间合计 / ms</text>
+<rect x="24.00" y="146.00" width="1592.0000" height="108.00" fill="#F7FAFB" rx="0.00"/>
+<rect x="24.00" y="146.00" width="101.0000" height="108.00" fill="#E6F1EF" rx="0.00"/>
+<text x="74.00" y="205.00" fill="#142F46" font-size="14" font-weight="650" text-anchor="middle">CPU</text>
+<path d="M24.00 146.00 L1616.00 146.00" stroke="#C9D9E2" stroke-width="1" fill="none" />
+<rect x="24.00" y="254.00" width="1592.0000" height="108.00" fill="#FFFFFF" rx="0.00"/>
+<rect x="24.00" y="254.00" width="101.0000" height="108.00" fill="#EAF0F7" rx="0.00"/>
+<text x="74.00" y="313.00" fill="#142F46" font-size="14" font-weight="650" text-anchor="middle">GPU 0</text>
+<path d="M24.00 254.00 L1616.00 254.00" stroke="#C9D9E2" stroke-width="1" fill="none" />
+<rect x="24.00" y="362.00" width="1592.0000" height="162.00" fill="#F7FAFB" rx="0.00"/>
+<rect x="24.00" y="362.00" width="101.0000" height="162.00" fill="#E6F1EF" rx="0.00"/>
+<text x="74.00" y="448.00" fill="#142F46" font-size="14" font-weight="650" text-anchor="middle">GPU 1</text>
+<path d="M24.00 362.00 L1616.00 362.00" stroke="#C9D9E2" stroke-width="1" fill="none" />
+<rect x="24.00" y="524.00" width="1592.0000" height="108.00" fill="#FFFFFF" rx="0.00"/>
+<rect x="24.00" y="524.00" width="101.0000" height="108.00" fill="#EAF0F7" rx="0.00"/>
+<text x="74.00" y="583.00" fill="#142F46" font-size="14" font-weight="650" text-anchor="middle">GPU 2</text>
+<path d="M24.00 524.00 L1616.00 524.00" stroke="#C9D9E2" stroke-width="1" fill="none" />
+<rect x="24.00" y="632.00" width="1592.0000" height="54.00" fill="#F7FAFB" rx="0.00"/>
+<rect x="24.00" y="632.00" width="101.0000" height="54.00" fill="#E6F1EF" rx="0.00"/>
+<text x="74.00" y="664.00" fill="#142F46" font-size="14" font-weight="650" text-anchor="middle">GPU 2+3</text>
+<path d="M24.00 632.00 L1616.00 632.00" stroke="#C9D9E2" stroke-width="1" fill="none" />
+<path d="M125.00 146.00 L1616.00 146.00" stroke="#DCE6EB" stroke-width="1" fill="none" />
+<g><title>CPU / 图像预处理</title>
+<text x="138.00" y="178.00" fill="#142F46" font-size="15" font-weight="400" text-anchor="start">图像预处理</text>
+<text x="1605.00" y="178.00" fill="#4D6476" font-size="15" font-weight="600" text-anchor="end">4.00</text>
+</g>
+<path d="M125.00 200.00 L1616.00 200.00" stroke="#DCE6EB" stroke-width="1" fill="none" />
+<g><title>CPU / 经验处理</title>
+<text x="138.00" y="232.00" fill="#142F46" font-size="15" font-weight="400" text-anchor="start">经验处理</text>
+<text x="1605.00" y="232.00" fill="#4D6476" font-size="15" font-weight="600" text-anchor="end">6.00</text>
+</g>
+<path d="M125.00 254.00 L1616.00 254.00" stroke="#DCE6EB" stroke-width="1" fill="none" />
+<g><title>GPU 0 / 物理仿真与渲染</title>
+<text x="138.00" y="286.00" fill="#142F46" font-size="15" font-weight="400" text-anchor="start">物理仿真与渲染</text>
+<text x="1605.00" y="286.00" fill="#4D6476" font-size="15" font-weight="600" text-anchor="end">10.00</text>
+</g>
+<path d="M125.00 308.00 L1616.00 308.00" stroke="#DCE6EB" stroke-width="1" fill="none" />
+<g><title>GPU 0 / 观测回传</title>
+<text x="138.00" y="340.00" fill="#142F46" font-size="15" font-weight="400" text-anchor="start">观测回传</text>
+<text x="1605.00" y="340.00" fill="#4D6476" font-size="15" font-weight="600" text-anchor="end">3.00</text>
+</g>
+<path d="M125.00 362.00 L1616.00 362.00" stroke="#DCE6EB" stroke-width="1" fill="none" />
+<g><title>GPU 1 / 推理输入</title>
+<text x="138.00" y="394.00" fill="#142F46" font-size="15" font-weight="400" text-anchor="start">推理输入</text>
+<text x="1605.00" y="394.00" fill="#4D6476" font-size="15" font-weight="600" text-anchor="end">4.00</text>
+</g>
+<path d="M125.00 416.00 L1616.00 416.00" stroke="#DCE6EB" stroke-width="1" fill="none" />
+<g><title>GPU 1 / SmolVLA</title>
+<text x="138.00" y="448.00" fill="#142F46" font-size="15" font-weight="400" text-anchor="start">SmolVLA</text>
+<text x="1605.00" y="448.00" fill="#4D6476" font-size="15" font-weight="600" text-anchor="end">9.00</text>
+</g>
+<path d="M125.00 470.00 L1616.00 470.00" stroke="#DCE6EB" stroke-width="1" fill="none" />
+<g><title>GPU 1 / 动作回传</title>
+<text x="138.00" y="502.00" fill="#142F46" font-size="15" font-weight="400" text-anchor="start">动作回传</text>
+<text x="1605.00" y="502.00" fill="#4D6476" font-size="15" font-weight="600" text-anchor="end">1.00</text>
+</g>
+<path d="M125.00 524.00 L1616.00 524.00" stroke="#DCE6EB" stroke-width="1" fill="none" />
+<g><title>GPU 2 / 训练批次上传</title>
+<text x="138.00" y="556.00" fill="#142F46" font-size="15" font-weight="400" text-anchor="start">训练批次上传</text>
+<text x="1605.00" y="556.00" fill="#4D6476" font-size="15" font-weight="600" text-anchor="end">1.50</text>
+</g>
+<path d="M125.00 578.00 L1616.00 578.00" stroke="#DCE6EB" stroke-width="1" fill="none" />
+<g><title>GPU 2 / 策略快照</title>
+<text x="138.00" y="610.00" fill="#142F46" font-size="15" font-weight="400" text-anchor="start">策略快照</text>
+<text x="1605.00" y="610.00" fill="#4D6476" font-size="15" font-weight="600" text-anchor="end">2.00</text>
+</g>
+<path d="M125.00 632.00 L1616.00 632.00" stroke="#DCE6EB" stroke-width="1" fill="none" />
+<g><title>GPU 2+3 / 双卡学习</title>
+<text x="138.00" y="664.00" fill="#142F46" font-size="15" font-weight="400" text-anchor="start">双卡学习</text>
+<text x="1605.00" y="664.00" fill="#4D6476" font-size="15" font-weight="600" text-anchor="end">23.00</text>
+</g>
+<path d="M280.00 146.00 L280.00 686.00" stroke="#D6E1E8" stroke-width="1" fill="none" stroke-dasharray="3 4"/>
+<text x="280.00" y="126.00" fill="#4D6476" font-size="14" font-weight="550" text-anchor="middle">0</text>
+<path d="M413.33 146.00 L413.33 686.00" stroke="#D6E1E8" stroke-width="1" fill="none" stroke-dasharray="3 4"/>
+<text x="413.33" y="126.00" fill="#4D6476" font-size="14" font-weight="550" text-anchor="middle">5</text>
+<path d="M546.67 146.00 L546.67 686.00" stroke="#D6E1E8" stroke-width="1" fill="none" stroke-dasharray="3 4"/>
+<text x="546.67" y="126.00" fill="#4D6476" font-size="14" font-weight="550" text-anchor="middle">10</text>
+<path d="M680.00 146.00 L680.00 686.00" stroke="#D6E1E8" stroke-width="1" fill="none" stroke-dasharray="3 4"/>
+<text x="680.00" y="126.00" fill="#4D6476" font-size="14" font-weight="550" text-anchor="middle">15</text>
+<path d="M813.33 146.00 L813.33 686.00" stroke="#D6E1E8" stroke-width="1" fill="none" stroke-dasharray="3 4"/>
+<text x="813.33" y="126.00" fill="#4D6476" font-size="14" font-weight="550" text-anchor="middle">20</text>
+<path d="M946.67 146.00 L946.67 686.00" stroke="#D6E1E8" stroke-width="1" fill="none" stroke-dasharray="3 4"/>
+<text x="946.67" y="126.00" fill="#4D6476" font-size="14" font-weight="550" text-anchor="middle">25</text>
+<path d="M1080.00 146.00 L1080.00 686.00" stroke="#D6E1E8" stroke-width="1" fill="none" stroke-dasharray="3 4"/>
+<text x="1080.00" y="126.00" fill="#4D6476" font-size="14" font-weight="550" text-anchor="middle">30</text>
+<path d="M1213.33 146.00 L1213.33 686.00" stroke="#D6E1E8" stroke-width="1" fill="none" stroke-dasharray="3 4"/>
+<text x="1213.33" y="126.00" fill="#4D6476" font-size="14" font-weight="550" text-anchor="middle">35</text>
+<path d="M1346.67 146.00 L1346.67 686.00" stroke="#D6E1E8" stroke-width="1" fill="none" stroke-dasharray="3 4"/>
+<text x="1346.67" y="126.00" fill="#4D6476" font-size="14" font-weight="550" text-anchor="middle">40</text>
+<path d="M1480.00 146.00 L1480.00 686.00" stroke="#D6E1E8" stroke-width="1" fill="none" stroke-dasharray="3 4"/>
+<text x="1480.00" y="126.00" fill="#4D6476" font-size="14" font-weight="550" text-anchor="middle">45</text>
+<path d="M280.00 146.00 L280.00 686.00" stroke="#BCD0DA" stroke-width="1" fill="none" />
+<path d="M1480.00 146.00 L1480.00 686.00" stroke="#BCD0DA" stroke-width="1" fill="none" />
+<path d="M24.00 686.00 L1616.00 686.00" stroke="#DCE6EB" stroke-width="1" fill="none" />
+<path d="M413.33 295 C413.33 306.25 413.33 308.75 413.33 320" fill="none" stroke="#243F54" stroke-width="1.65" marker-end="url(#arrow)" stroke-dasharray="4 3"><title>s0 → d0 · 渲染完成</title></path>
+<path d="M453.33 321 C453.33 261.15 466.67 247.85 466.67 188" fill="none" stroke="#243F54" stroke-width="1.65" marker-end="url(#arrow)" ><title>d0 → c0 · 观测交给主机 384 KiB</title></path>
+<path d="M520.00 187 C520.00 271.15 533.33 289.85 533.33 374" fill="none" stroke="#243F54" stroke-width="1.65" marker-end="url(#arrow)" ><title>c0 → h0 · 推理输入 384 KiB</title></path>
+<path d="M586.67 403 C586.67 414.25 586.67 416.75 586.67 428" fill="none" stroke="#243F54" stroke-width="1.65" marker-end="url(#arrow)" stroke-dasharray="4 3"><title>h0 → i0 · 推理输入就绪</title></path>
+<path d="M600.00 295 C600.00 306.25 600.00 308.75 600.00 320" fill="none" stroke="#243F54" stroke-width="1.65" marker-end="url(#arrow)" stroke-dasharray="4 3"><title>s1 → d1 · 渲染完成</title></path>
+<path d="M640.00 321 C640.00 261.15 720.00 247.85 720.00 188" fill="none" stroke="#243F54" stroke-width="1.65" marker-end="url(#arrow)" ><title>d1 → c1 · 观测交给主机 384 KiB</title></path>
+<path d="M706.67 457 C706.67 468.25 706.67 470.75 706.67 482" fill="none" stroke="#243F54" stroke-width="1.65" marker-end="url(#arrow)" ><title>i0 → o0 · 基础动作 256 B</title></path>
+<path d="M773.33 187 C773.33 271.15 786.67 289.85 786.67 374" fill="none" stroke="#243F54" stroke-width="1.65" marker-end="url(#arrow)" ><title>c1 → h1 · 推理输入 384 KiB</title></path>
+<path d="M840.00 403 C840.00 414.25 840.00 416.75 840.00 428" fill="none" stroke="#243F54" stroke-width="1.65" marker-end="url(#arrow)" stroke-dasharray="4 3"><title>h1 → i1 · 推理输入就绪</title></path>
+<path d="M960.00 457 C960.00 468.25 960.00 470.75 960.00 482" fill="none" stroke="#243F54" stroke-width="1.65" marker-end="url(#arrow)" ><title>i1 → o1 · 基础动作 256 B</title></path>
+<path d="M973.33 483 C973.33 374.55 986.67 350.45 986.67 242" fill="none" stroke="#243F54" stroke-width="1.65" marker-end="url(#arrow)" stroke-dasharray="4 3"><title>o1 → q1 · 最后一组完成后交付</title></path>
+<path d="M1093.33 241 C1093.33 373.75 1093.33 403.25 1093.33 536" fill="none" stroke="#243F54" stroke-width="1.65" marker-end="url(#arrow)" ><title>q2 → h2 · 训练批次 34.81 KiB</title></path>
+<path d="M1133.33 565 C1133.33 600.55 1146.67 608.45 1146.67 644" fill="none" stroke="#243F54" stroke-width="1.65" marker-end="url(#arrow)" stroke-dasharray="4 3"><title>h2 → l2 · 开始学习</title></path>
+<path d="M1333.33 645 C1333.33 633.75 1333.33 631.25 1333.33 620" fill="none" stroke="#243F54" stroke-width="1.65" marker-end="url(#arrow)" stroke-dasharray="4 3"><title>l2 → sync · 发布残差策略</title></path>
+<g><title>s0 · GPU 0 / 物理仿真与渲染 · 环境组 A · 0.000000 – 5.000000 ms · 5.000000 ms  · 周期 0 · 组 0 · 版本 4</title>
+<rect x="280.00" y="267.00" width="133.3333" height="28.00" fill="#127D75" rx="4.00"/>
+<text x="346.67" y="286.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">环境组 A</text>
+</g>
+<g><title>q0 · CPU / 经验处理 · 采样 · 0.400000 – 2.400000 ms · 2.000000 ms 34.81 KiB · 周期 -1 · 组 -1 · 版本 3</title>
+<rect x="290.67" y="213.00" width="53.3333" height="28.00" fill="#7958A7" rx="4.00"/>
+<text x="317.33" y="232.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">采样</text>
+</g>
+<g><title>l0 · GPU 2+3 / 双卡学习 · 上一批更新 · 3.000000 – 11.000000 ms · 8.000000 ms  · 周期 -1 · 组 -1 · 版本 3</title>
+<rect x="360.00" y="645.00" width="213.3333" height="28.00" fill="#AC3957" rx="4.00"/>
+<text x="466.67" y="664.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">上一批更新 · 8 ms</text>
+</g>
+<g><title>d0 · GPU 0 / 观测回传 · D2H · 5.000000 – 6.500000 ms · 1.500000 ms 384 KiB · 周期 0 · 组 0 · 版本 4</title>
+<rect x="413.33" y="321.00" width="40.0000" height="28.00" fill="#B85A1F" rx="4.00"/>
+<text x="433.33" y="340.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">D2H</text>
+</g>
+<g><title>c0 · CPU / 图像预处理 · 池化 A · 7.000000 – 9.000000 ms · 2.000000 ms  · 周期 0 · 组 0 · 版本 4</title>
+<rect x="466.67" y="159.00" width="53.3333" height="28.00" fill="#4A6278" rx="4.00"/>
+<text x="493.33" y="178.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">池化…</text>
+</g>
+<g><title>s1 · GPU 0 / 物理仿真与渲染 · 环境组 B · 7.000000 – 12.000000 ms · 5.000000 ms  · 周期 0 · 组 1 · 版本 4</title>
+<rect x="466.67" y="267.00" width="133.3333" height="28.00" fill="#127D75" rx="4.00"/>
+<text x="533.33" y="286.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">环境组 B</text>
+</g>
+<g><title>h0 · GPU 1 / 推理输入 · H2D · 9.500000 – 11.500000 ms · 2.000000 ms 384 KiB · 周期 0 · 组 0 · 版本 4</title>
+<rect x="533.33" y="375.00" width="53.3333" height="28.00" fill="#B85A1F" rx="4.00"/>
+<text x="560.00" y="394.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">H2D</text>
+</g>
+<g><title>i0 · GPU 1 / SmolVLA · 推理 A · 11.500000 – 16.000000 ms · 4.500000 ms  · 周期 0 · 组 0 · 版本 4</title>
+<rect x="586.67" y="429.00" width="120.0000" height="28.00" fill="#3469AF" rx="4.00"/>
+<text x="646.67" y="448.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">推理 A</text>
+</g>
+<g><title>d1 · GPU 0 / 观测回传 · D2H · 12.000000 – 13.500000 ms · 1.500000 ms 384 KiB · 周期 0 · 组 1 · 版本 4</title>
+<rect x="600.00" y="321.00" width="40.0000" height="28.00" fill="#B85A1F" rx="4.00"/>
+<text x="620.00" y="340.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">D2H</text>
+</g>
+<g><title>l1 · GPU 2+3 / 双卡学习 · 上一批更新 · 12.000000 – 20.000000 ms · 8.000000 ms  · 周期 -1 · 组 -1 · 版本 3</title>
+<rect x="600.00" y="645.00" width="213.3333" height="28.00" fill="#AC3957" rx="4.00"/>
+<text x="706.67" y="664.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">上一批更新 · 8 ms</text>
+</g>
+<g><title>o0 · GPU 1 / 动作回传 · A · 16.000000 – 16.500000 ms · 0.500000 ms 256 B · 周期 0 · 组 0 · 版本 4</title>
+<rect x="706.67" y="483.00" width="13.3333" height="28.00" fill="#B85A1F" rx="3.33"/>
+</g>
+<g><title>c1 · CPU / 图像预处理 · 池化 B · 16.500000 – 18.500000 ms · 2.000000 ms  · 周期 0 · 组 1 · 版本 4</title>
+<rect x="720.00" y="159.00" width="53.3333" height="28.00" fill="#4A6278" rx="4.00"/>
+<text x="746.67" y="178.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">池化…</text>
+</g>
+<g><title>h1 · GPU 1 / 推理输入 · H2D · 19.000000 – 21.000000 ms · 2.000000 ms 384 KiB · 周期 0 · 组 1 · 版本 4</title>
+<rect x="786.67" y="375.00" width="53.3333" height="28.00" fill="#B85A1F" rx="4.00"/>
+<text x="813.33" y="394.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">H2D</text>
+</g>
+<g><title>i1 · GPU 1 / SmolVLA · 推理 B · 21.000000 – 25.500000 ms · 4.500000 ms  · 周期 0 · 组 1 · 版本 4</title>
+<rect x="840.00" y="429.00" width="120.0000" height="28.00" fill="#3469AF" rx="4.00"/>
+<text x="900.00" y="448.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">推理 B</text>
+</g>
+<g><title>o1 · GPU 1 / 动作回传 · B · 25.500000 – 26.000000 ms · 0.500000 ms 256 B · 周期 0 · 组 1 · 版本 4</title>
+<rect x="960.00" y="483.00" width="13.3333" height="28.00" fill="#B85A1F" rx="3.33"/>
+</g>
+<g><title>q1 · CPU / 经验处理 · 入池 · 26.500000 – 28.500000 ms · 2.000000 ms 8.84 KiB · 周期 0 · 组 -1 · 版本 4</title>
+<rect x="986.67" y="213.00" width="53.3333" height="28.00" fill="#7958A7" rx="4.00"/>
+<text x="1013.33" y="232.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">入池</text>
+</g>
+<g><title>q2 · CPU / 经验处理 · 采样 · 28.500000 – 30.500000 ms · 2.000000 ms 34.81 KiB · 周期 0 · 组 -1 · 版本 4</title>
+<rect x="1040.00" y="213.00" width="53.3333" height="28.00" fill="#7958A7" rx="4.00"/>
+<text x="1066.67" y="232.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">采样</text>
+</g>
+<g><title>h2 · GPU 2 / 训练批次上传 · H2D · 30.500000 – 32.000000 ms · 1.500000 ms 34.81 KiB · 周期 0 · 组 -1 · 版本 4</title>
+<rect x="1093.33" y="537.00" width="40.0000" height="28.00" fill="#B85A1F" rx="4.00"/>
+<text x="1113.33" y="556.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">H2D</text>
+</g>
+<g><title>l2 · GPU 2+3 / 双卡学习 · 残差更新 · 32.500000 – 39.500000 ms · 7.000000 ms  · 周期 0 · 组 -1 · 版本 4</title>
+<rect x="1146.67" y="645.00" width="186.6667" height="28.00" fill="#AC3957" rx="4.00"/>
+<text x="1240.00" y="664.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">残差更新 · 7 ms</text>
+</g>
+<g><title>sync · GPU 2 / 策略快照 · 发布 · 39.500000 – 41.500000 ms · 2.000000 ms  · 周期 0 · 组 -1 · 版本 5</title>
+<rect x="1333.33" y="591.00" width="53.3333" height="28.00" fill="#846226" rx="4.00"/>
+<text x="1360.00" y="610.00" fill="white" font-size="14" font-weight="600" text-anchor="middle">发布</text>
+</g>
+<circle cx="428.33" cy="307.50" r="9" fill="#fff" stroke="#243F54"/>
+<text x="428.33" y="311.40" fill="#142F46" font-size="11" font-weight="700" text-anchor="middle">1</text>
+<circle cx="468.33" cy="309.00" r="9" fill="#fff" stroke="#243F54"/>
+<text x="468.33" y="312.90" fill="#142F46" font-size="11" font-weight="700" text-anchor="middle">2</text>
+<circle cx="535.00" cy="199.00" r="9" fill="#fff" stroke="#243F54"/>
+<text x="535.00" y="202.90" fill="#142F46" font-size="11" font-weight="700" text-anchor="middle">3</text>
+<circle cx="601.67" cy="415.50" r="9" fill="#fff" stroke="#243F54"/>
+<text x="601.67" y="419.40" fill="#142F46" font-size="11" font-weight="700" text-anchor="middle">4</text>
+<circle cx="615.00" cy="307.50" r="9" fill="#fff" stroke="#243F54"/>
+<text x="615.00" y="311.40" fill="#142F46" font-size="11" font-weight="700" text-anchor="middle">1</text>
+<circle cx="655.00" cy="309.00" r="9" fill="#fff" stroke="#243F54"/>
+<text x="655.00" y="312.90" fill="#142F46" font-size="11" font-weight="700" text-anchor="middle">2</text>
+<circle cx="721.67" cy="469.50" r="9" fill="#fff" stroke="#243F54"/>
+<text x="721.67" y="473.40" fill="#142F46" font-size="11" font-weight="700" text-anchor="middle">5</text>
+<circle cx="788.33" cy="199.00" r="9" fill="#fff" stroke="#243F54"/>
+<text x="788.33" y="202.90" fill="#142F46" font-size="11" font-weight="700" text-anchor="middle">3</text>
+<circle cx="855.00" cy="415.50" r="9" fill="#fff" stroke="#243F54"/>
+<text x="855.00" y="419.40" fill="#142F46" font-size="11" font-weight="700" text-anchor="middle">4</text>
+<circle cx="975.00" cy="469.50" r="9" fill="#fff" stroke="#243F54"/>
+<text x="975.00" y="473.40" fill="#142F46" font-size="11" font-weight="700" text-anchor="middle">5</text>
+<circle cx="1004.33" cy="471.00" r="9" fill="#fff" stroke="#243F54"/>
+<text x="1004.33" y="474.90" fill="#142F46" font-size="11" font-weight="700" text-anchor="middle">6</text>
+<circle cx="1108.33" cy="253.00" r="9" fill="#fff" stroke="#243F54"/>
+<text x="1108.33" y="256.90" fill="#142F46" font-size="11" font-weight="700" text-anchor="middle">7</text>
+<circle cx="1148.33" cy="577.00" r="9" fill="#fff" stroke="#243F54"/>
+<text x="1148.33" y="580.90" fill="#142F46" font-size="11" font-weight="700" text-anchor="middle">8</text>
+<circle cx="1348.33" cy="632.50" r="9" fill="#fff" stroke="#243F54"/>
+<text x="1348.33" y="636.40" fill="#142F46" font-size="11" font-weight="700" text-anchor="middle">9</text>
+<rect x="34.00" y="704.00" width="15.0000" height="13.00" fill="#127D75" rx="2.00"/>
+<text x="57.00" y="715.00" fill="#142F46" font-size="14" font-weight="550" text-anchor="start">仿真与渲染</text>
+<rect x="260.00" y="704.00" width="15.0000" height="13.00" fill="#3469AF" rx="2.00"/>
+<text x="283.00" y="715.00" fill="#142F46" font-size="14" font-weight="550" text-anchor="start">策略推理</text>
+<rect x="486.00" y="704.00" width="15.0000" height="13.00" fill="#B85A1F" rx="2.00"/>
+<text x="509.00" y="715.00" fill="#142F46" font-size="14" font-weight="550" text-anchor="start">数据搬运</text>
+<rect x="712.00" y="704.00" width="15.0000" height="13.00" fill="#4A6278" rx="2.00"/>
+<text x="735.00" y="715.00" fill="#142F46" font-size="14" font-weight="550" text-anchor="start">主机计算</text>
+<rect x="938.00" y="704.00" width="15.0000" height="13.00" fill="#7958A7" rx="2.00"/>
+<text x="961.00" y="715.00" fill="#142F46" font-size="14" font-weight="550" text-anchor="start">经验处理</text>
+<rect x="1164.00" y="704.00" width="15.0000" height="13.00" fill="#AC3957" rx="2.00"/>
+<text x="1187.00" y="715.00" fill="#142F46" font-size="14" font-weight="550" text-anchor="start">参数更新</text>
+<rect x="1390.00" y="704.00" width="15.0000" height="13.00" fill="#846226" rx="2.00"/>
+<text x="1413.00" y="715.00" fill="#142F46" font-size="14" font-weight="550" text-anchor="start">策略发布</text>
+<text x="35.00" y="749.00" fill="#116C62" font-size="13" font-weight="700" text-anchor="start">01</text>
+<text x="62.00" y="749.00" fill="#4D6476" font-size="14" font-weight="400" text-anchor="start">渲染完成（依赖）</text>
+<text x="429.00" y="749.00" fill="#116C62" font-size="13" font-weight="700" text-anchor="start">02</text>
+<text x="456.00" y="749.00" fill="#4D6476" font-size="14" font-weight="400" text-anchor="start">观测交给主机 · 384 KiB</text>
+<text x="823.00" y="749.00" fill="#116C62" font-size="13" font-weight="700" text-anchor="start">03</text>
+<text x="850.00" y="749.00" fill="#4D6476" font-size="14" font-weight="400" text-anchor="start">推理输入 · 384 KiB</text>
+<text x="1217.00" y="749.00" fill="#116C62" font-size="13" font-weight="700" text-anchor="start">04</text>
+<text x="1244.00" y="749.00" fill="#4D6476" font-size="14" font-weight="400" text-anchor="start">推理输入就绪（依赖）</text>
+<text x="35.00" y="778.00" fill="#116C62" font-size="13" font-weight="700" text-anchor="start">05</text>
+<text x="62.00" y="778.00" fill="#4D6476" font-size="14" font-weight="400" text-anchor="start">基础动作 · 256 B</text>
+<text x="429.00" y="778.00" fill="#116C62" font-size="13" font-weight="700" text-anchor="start">06</text>
+<text x="456.00" y="778.00" fill="#4D6476" font-size="14" font-weight="400" text-anchor="start">最后一组完成后交付（依赖）</text>
+<text x="823.00" y="778.00" fill="#116C62" font-size="13" font-weight="700" text-anchor="start">07</text>
+<text x="850.00" y="778.00" fill="#4D6476" font-size="14" font-weight="400" text-anchor="start">训练批次 · 34.81 KiB</text>
+<text x="1217.00" y="778.00" fill="#116C62" font-size="13" font-weight="700" text-anchor="start">08</text>
+<text x="1244.00" y="778.00" fill="#4D6476" font-size="14" font-weight="400" text-anchor="start">开始学习（依赖）</text>
+<text x="35.00" y="807.00" fill="#116C62" font-size="13" font-weight="700" text-anchor="start">09</text>
+<text x="62.00" y="807.00" fill="#4D6476" font-size="14" font-weight="400" text-anchor="start">发布残差策略（依赖）</text>
+<text x="33.00" y="855.00" fill="#4D6476" font-size="13" font-weight="400" text-anchor="start">横轴为相对时间（ms）   /   实线为数据交接，虚线为执行依赖。箭头长度不表示传输耗时，极短事件以细线标记。</text>
+<text x="1607.00" y="855.00" fill="#4D6476" font-size="13" font-weight="400" text-anchor="end">20 个事件 · 14 条连接</text>
+</g></svg>

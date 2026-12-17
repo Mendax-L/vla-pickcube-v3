@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>四卡调度实验室 · 从等待到流水线</title>
+<style>
+:root{--ink:#172f38;--muted:#536971;--line:#d9e3e5;--sea:#087a71;--tx:#d38620;--blue:#4554b7;--cpu:#ae5474;--train:#23577b;--paper:#fff;--bg:#f3f6f5;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.62 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums}
+main{max-width:1280px;padding:25px 32px 42px;margin:auto}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(25px,3.1vw,39px);letter-spacing:-.04em;line-height:1.25;margin:12px 0 9px}
+h2{font-size:19px;line-height:1.4;letter-spacing:-.015em}
+h3{font-size:15px}
+a{color:var(--sea);text-underline-offset:3px}
+p{color:var(--muted)}
+strong,b{font-weight:650}
+.mono{font-family:var(--mono)}
+header{margin-bottom:20px}
+.eyebrow{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--sea);font:bold 12px var(--mono);letter-spacing:.08em;flex-wrap:wrap}
+.tag{letter-spacing:0;color:#824614;background:#faebd8;font-weight:600;font-size:13px;line-height:1.5;padding:5px 10px;border-radius:5px}
+.intro{max-width:70em}
+.path{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 0;font-size:13px;font-weight:600}
+.path i{font-style:normal;color:#92a5a7}
+.path span,.legend span{display:inline-flex;gap:6px;align-items:center}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c)}
+.layout{display:grid;grid-template-columns:minmax(245px,274px) minmax(0,1fr);gap:16px;align-items:start}
+.box{border:1px solid var(--line);background:var(--paper);border-radius:13px;padding:19px 21px}
+.stack{display:grid;gap:16px;min-width:0}
+.line{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.num{color:var(--sea);font:600 13px var(--mono);margin-right:9px}
+.small,small{font-size:13px;line-height:1.55;color:var(--muted)}
+button,select{background:white;color:var(--ink);border:1px solid #c5d5d7;border-radius:7px;padding:7px 9px;cursor:pointer;font:inherit;font-weight:550;font-size:13px;line-height:1.45}
+button:hover,select:hover{border-color:var(--sea)}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #e69b3a;outline-offset:3px}
+button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:white}
+.reset{font-size:12px;padding:3px 9px;color:var(--sea)}
+.controls{display:grid;gap:14px}
+.controls hr{margin:0;border:none;border-top:1px solid var(--line)}
+.label,label{display:block;font-size:14px;font-weight:600}
+select{margin:6px 0 0;width:100%}
+.switch{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:6px 0}
+#config{margin-top:3px;color:var(--muted);font-size:13px}
+output{font:600 13px var(--mono);color:var(--sea);float:right;padding-top:3px}
+input[type=range]{width:100%;accent-color:var(--sea);height:14px;display:block;margin:7px 0 1px;cursor:pointer}
+.rangegrid{display:grid;gap:16px}
+.preset{display:flex;flex-wrap:wrap;gap:6px}
+.preset button{font-weight:500}
+.sectionNote{margin:6px 0 13px;font-size:14px}
+.legend{display:flex;flex-wrap:wrap;gap:5px 16px;font-size:12px;color:var(--muted);margin:13px 0}
+.chart{border-top:1px solid var(--line);padding:10px 0 5px}
+.charttitle{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;font-size:14px}
+.charttitle b{font-weight:650}
+.charttitle .time{font-family:var(--mono);font-size:14px}
+.titleGreen{color:#007065}
+.trackrow,.axis{display:grid;grid-template-columns:57px minmax(0,1fr);align-items:center;margin:5px 0;font-size:12px;color:var(--muted)}
+.track{height:25px;position:relative;background:repeating-linear-gradient(135deg,#f0f4f4 0 3px,#f7f9f9 3px 6px);border-radius:4px;overflow:hidden}
+.task{position:absolute;display:flex;align-items:center;justify-content:center;min-width:0;top:0;height:100%;color:white;background:var(--c);font:bold 12px var(--mono);box-shadow:inset 0 0 0 .45px #fff;border-radius:3px;overflow:hidden;cursor:help}
+.task:hover{filter:brightness(1.22)}
+.cursor{position:absolute;bottom:0;top:0;z-index:3;border-left:2px solid #101f2b;box-shadow:0 0 0 1px #fffd;pointer-events:none}
+.axis{margin-top:0}
+.ticks{display:flex;justify-content:space-between;font:11px var(--mono)}
+.ticknum{font:12px var(--mono)}
+.narrate{color:#225a53;background:#edf7f3;border-radius:7px;padding:10px 12px;font-size:14px;line-height:1.65;margin-top:7px}
+.readout{display:grid;gap:7px;margin-top:13px}
+.readout .small{min-height:22px}
+.conclusion{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 8px;margin:15px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:13px 0}
+.conclusion b{font:bold clamp(17px,2.05vw,25px) var(--mono);white-space:nowrap;display:block;color:var(--ink)}
+.conclusion span{font-size:13px;color:var(--muted)}
+.tablewrap{margin-top:10px;overflow-x:auto}
+table{font-size:13px;width:100%;border-collapse:collapse;white-space:nowrap;text-align:right}
+td,th{padding:8px 6px;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{text-align:left}
+th{font-weight:550;color:var(--muted)}
+td:not(:first-child){font-family:var(--mono)}
+tr.best{background:#ebf6f2;color:#04685b}
+#mainComment{margin-top:10px}
+#chain .track{height:20px}
+#chain .task{font-size:10px;border-radius:1px;box-shadow:inset 0 0 0 .25px #fff}
+#chain{margin-top:8px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:13px}
+.cols p{font-size:14px;margin-top:4px}
+summary{cursor:pointer;font-weight:650}
+details p,details li{font-size:14px;margin-top:8px;color:var(--muted)}
+details ol{padding-left:21px;margin:8px 0}
+.math{font:13px/1.65 var(--mono);color:var(--ink);background:#f3f6f5;padding:9px 11px;border-radius:5px;margin:8px 0;overflow-wrap:anywhere}
+footer{margin-top:17px;font-size:13px;color:var(--muted)}
+@media(max-width:920px){main{padding:18px 13px}.layout{grid-template-columns:1fr}.box{padding:16px}.controls{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px}.full,.rangegrid{grid-column:1/-1}.rangegrid{grid-template-columns:1fr 1fr}.controls hr{display:none}}
+@media(max-width:520px){body{font-size:14px}.box{padding:12px}.layout,.stack{gap:12px}.controls{gap:10px}.controls label,.label{font-size:13px}.switch button{padding:7px 3px}.rangegrid{gap:12px 13px}.controls output{float:none;display:block;font-size:12px}.cols{grid-template-columns:1fr}.trackrow,.axis{grid-template-columns:43px minmax(0,1fr)}.task{font-size:10px}.path{gap:7px}.conclusion span{font-size:12px}.conclusion b{font-size:clamp(13px,4.2vw,17px)}.preset{gap:5px}.preset button{padding:6px 7px}.legend{gap:6px 10px}.tag{font-size:11px}.track{height:23px}h2{font-size:17px}.charttitle,.charttitle .time{font-size:13px}th,td{padding:7px 4px}}
+@media print{body{background:white}main{padding:0}.layout{display:block}.controls{display:none}.box{break-inside:avoid}.task,.track,.narrate{print-color-adjust:exact;-webkit-print-color-adjust:exact}.cursor{display:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="eyebrow"><span>VLA × RL　/　GPU SCHEDULING LAB</span><span class="tag">教学模型 · 所有耗时均为假设值</span></div>
+<h1>分了四张卡，为什么还要互相等？</h1>
+<p class="intro">同一组机器人必须先执行动作、渲染新画面，VLA 才能给出下一步动作。若 B 组已有自己的动作，就能在 A 组推理时先做 B 组的仿真。拖动时间游标，看看哪两项工作真的重叠。</p>
+<div class="path"><span><i class="dot" style="--c:var(--sea)"></i>环境仿真</span><i>→</i><span><i class="dot" style="--c:var(--tx)"></i>传回观测</span><i>→</i><span><i class="dot" style="--c:var(--blue)"></i>VLA 推理</span><i>→</i><span><i class="dot" style="--c:var(--cpu)"></i>回放采样</span><i>→</i><span><i class="dot" style="--c:var(--train)"></i>SAC 更新</span></div>
+</header>
+<div class="layout">
+<aside class="box controls">
+<div class="line full"><h2>实验设置</h2><button id="reset" class="reset">恢复默认</button></div>
+<div class="full"><div class="preset"><button data-demo="split">拆得太细</button><button data-demo="comm">传输变慢</button><button data-demo="replay">回放变慢</button><button data-demo="learn">训练变慢</button></div></div>
+<label>第四张卡的用途
+<select id="layout">
+<option value="211">加给仿真 · 2 / 1 / 1</option>
+<option value="121" selected>加给推理 · 1 / 2 / 1</option>
+<option value="112">加给训练 · 1 / 1 / 2</option>
+</select></label>
+<div><div class="label" id="glabel">32 个环境分几组？</div>
+<div class="switch" role="group" aria-labelledby="glabel"><button data-k="1" aria-pressed="false">1 组</button><button data-k="2" aria-pressed="true">2 组</button><button data-k="4" aria-pressed="false">4 组</button></div>
+<div id="config"></div></div>
+<hr>
+<div class="rangegrid">
+<label for="fixed">每阶段固定开销<output id="fixedOut"></output><input type="range" id="fixed" min="0" max="10" step=".5" value="1"></label>
+<label for="xfer">每组传输耗时<output id="xferOut"></output><input type="range" id="xfer" min="0" max="12" step=".5" value="1"></label>
+<label for="sample">抽取 64 条经验<output id="sampleOut"></output><input type="range" id="sample" min="0" max="12" step=".25" value=".5"></label>
+<label for="update">单卡更新一次<output id="updateOut"></output><input type="range" id="update" min=".5" max="15" step=".5" value="1.5"></label>
+</div>
+<p class="small full">三位数依次是仿真、推理和训练卡数。每次只改一个参数，再比较相同工作量下的总耗时。</p>
+<hr>
+<div class="full"><h3>这次分到了哪些卡？</h3><div id="cards" class="small"></div></div>
+</aside>
+<div class="stack">
+<section class="box">
+<div class="line"><h2><span class="num">01</span>一轮采集 · 相同的 32 条经验</h2><span class="small">三种方案共用刻度，单位 ms</span></div>
+<p class="sectionNote">每组第一步的动作都已就绪。浅色斜纹表示等待。字母 A、B 等表示相互独立的环境组。仿真端的橙色段包含回传时间。</p>
+<div id="gantt" role="group" aria-label="单轮三种采集方式的时间线"></div>
+<div class="readout">
+<div class="line"><label for="probe">时间游标</label><output id="probeOut"></output></div>
+<input type="range" id="probe" min="0" max="1000" step="1" value="400">
+<p class="small" id="now"></p></div>
+<div id="win" class="narrate"></div>
+</section>
+<section class="box">
+<div class="line"><h2><span class="num">02</span>接入回放池和训练</h2><span class="small">4 轮 · 128 条经验 · 32 次更新</span></div>
+<p class="sectionNote">假设回放池已预热。每轮 32 条经验一起入池，按每 4 条新增经验更新一次，获得 8 次更新额度。每次随机抽 64 条，抽过的经验还能再用。</p>
+<div class="line"><h3>分组流水的四轮时间线</h3><span class="small">数字标注轮次，过窄时略去</span></div>
+<div id="chain" role="group" aria-label="四轮流水采集与回放训练时间线"></div>
+<div class="legend"><span><i class="dot" style="--c:var(--cpu)"></i>CPU 抽样</span><span><i class="dot" style="--c:var(--train)"></i>SAC 更新</span><span>最后一次更新完成才停表</span></div>
+<div class="conclusion" aria-live="polite"><div><span>整批总耗时</span><b id="baseTime"></b></div><div><span>流水总耗时</span><b id="pipeTime"></b></div><div><span>端到端加速比</span><b id="gain"></b></div></div>
+<p id="mainComment"></p>
+<div class="tablewrap"><table><thead><tr><th>同一布局</th><th>采集 4 轮</th><th>训练收尾</th><th>总计 / ms</th></tr></thead><tbody id="table"></tbody></table></div>
+<p class="small" style="margin-top:7px">训练收尾指最后一轮采集完成后仍要等待的时间。前两列的单位也是 ms。</p>
+</section>
+<section class="box">
+<h2><span class="num">03</span>下一步该优化哪里？</h2>
+<div class="cols"><div><h3>先固定分组数，比较三种分卡</h3><p>下表始终使用分组流水。改变第四张卡的去向，只影响对应的计算阶段，传输和回放耗时保持不变。</p></div><div><h3>再判断换卡值不值得</h3><p id="decision"></p></div></div>
+<div class="tablewrap"><table><thead><tr><th>卡数分配</th><th>采集 / 轮</th><th>学习 / 轮</th><th>总计 / ms</th></tr></thead><tbody id="layouts"></tbody></table></div>
+<p class="small" style="margin-top:8px">绿色行对应当前假设下最短的总时间。时间差小于测量噪声时，真机试验应重复测量后再判断。</p>
+</section>
+<details class="box">
+<summary>展开计算过程与假设</summary>
+<ol>
+<li>令每组环境数 n = 32 / K，仿真和推理的固定开销均为 h，每组回传耗时为 x。表内用任意设定的线性时间模型，双卡阶段的速度倍率分别假设为仿真 1.6、推理 1.5、训练 1.25，单卡倍率均为 1。小批次的额外固定成本、更多进程和更多次传输，可能抵消并发收益。</li>
+<li>一组先做仿真 S，再用 x 毫秒回传观测，之后才能做推理 I。仿真线程在回传期间不能处理下一组。推理线程此时可处理前一组。每轮最后一个组推理完成才提交并开始下一轮。
+<div class="math">S = h + 6 × (n / 16) / 仿真倍率<br>I = h + 10.5 × (n / 16) / 推理倍率<br>串行 = K × (S + x + I)<br>流水 = S + x + I + (K − 1) × max(S + x, I)</div>
+<p id="formula"></p></li>
+<li>设每轮采集时间为 C，每轮学习时间为 L。假设线程间队列足够大，回放抽样与更新在同一学习线程依次进行，采集可以与前一轮学习重叠。每轮获批的更新额度全部按顺序执行。
+<div class="math">L = 8 × (抽样耗时 + 单卡更新耗时 / 训练倍率)<br>4 轮总时间 = C + L + 3 × max(C, L)</div>即使流水加快采集，只要 L 大于 C，大部分时间仍由学习线程决定。</li>
+<li>省略初始化、策略同步、动作回传、重置、队列背压与硬件争用。真机代码会根据积压量调节更新节奏，且会出现额外的重置推理。因此本页只演示依赖与重叠原理，不能作为吞吐预测或实验数据。</li>
+</ol>
+</details>
+</div>
+</div>
+<footer>设计参考 <a href="https://arxiv.org/html/2510.06710v3" target="_blank" rel="noopener noreferrer">RLinf-VLA 第 IV-A 节，图 4–6</a>。这里借用独立环境分组和流水思想，训练侧用异步离策略回放，四卡角色在一次运行中固定。论文中的混合模式还可在训练阶段重新使用全部 GPU。</footer>
+</main>
+<script>
+'use strict';
+const C={sim:'var(--sea)',copy:'var(--tx)',infer:'var(--blue)',replay:'var(--cpu)',learn:'var(--train)'};
+const names={sim:'仿真',copy:'回传',infer:'推理',replay:'抽样',learn:'更新'};
+const get=id=>document.getElementById(id);
+const defaults={fixed:1,xfer:1,sample:.5,update:1.5,layout:'121',k:2};
+const demos={split:{k:4,fixed:7},comm:{xfer:10},replay:{sample:7},learn:{update:9}};
+const f=x=>Number(x.toFixed(2)).toString();
+const ms=x=>f(x)+' ms';
+let groups=2, xmax=1, scenarios=[];
+function calculate(p,k,pipe){
+  const n=32/k,sim=p.fixed+(6*n/16)/(p.layout[0]==='2'?1.6:1),
+        infer=p.fixed+(10.5*n/16)/(p.layout[1]==='2'?1.5:1),
+        upd=p.update/(p.layout[2]==='2'?1.25:1);
+  // Simulation + return share one host thread. Each group g depends on its own image.
+  const tasks=[];
+  let front=0,back=0;
+  for(let j=0;j<k;j++){
+    const label=String.fromCharCode(65+j);
+    const start=pipe?front:back, rendered=start+sim;
+    front=rendered+p.xfer;
+    const ready=Math.max(front,back);
+    back=ready+infer;
+    tasks.push({op:'sim',start,end:rendered,label});
+    if(p.xfer>0) tasks.push({op:'copy',start:rendered,end:front,label});
+    tasks.push({op:'infer',start:ready,end:back,label});
+  }
+  const collect=back, study=8*(p.sample+upd), whole=[];
+  let done=0;
+  for(let i=0;i<4;i++){
+    for(const e of tasks) whole.push({...e,label:i+1,start:e.start+i*collect,end:e.end+i*collect});
+    done=Math.max(done,(i+1)*collect);
+    for(let u=0;u<8;u++){
+      if(p.sample>0) whole.push({op:'replay',start:done,end:done+p.sample,label:i+1});
+      done+=p.sample;
+      whole.push({op:'learn',start:done,end:done+upd,label:i+1});
+      done+=upd;
+    }
+  }
+  return {collect,sim,infer,study,tasks,whole,done,layout:p.layout,n,k,upd};
+}
+function axis(max){
+  return '<div class="axis"><span>ms</span><div class="ticks">'+[0,1,2,3,4].map(i=>'<span>'+f(i*max/4)+'</span>').join('')+'</div></div>';
+}
+function lane(title,tasks,max,ops,cursor=true){
+  let str='<div class="trackrow"><span>'+title+'</span><div class="track">';
+  for(const e of tasks){
+    if(!ops.includes(e.op))continue;
+    const w=(e.end-e.start)*100/max;
+    const text=e.label+' · '+names[e.op]+' ('+f(e.start)+' – '+f(e.end)+' ms)';
+    str+='<span class="task" title="'+text+'" aria-label="'+text+'" style="--c:'+C[e.op]+';left:'+(100*e.start/max)+'%;width:'+w+'%">'+(w>=(cursor?4:4.5)?e.label:'')+'</span>';
+  }
+  return str+(cursor?'<i class="cursor"></i>':'')+'</div></div>';
+}
+function current(){
+  const t=+get('probe').value*xmax/1000;
+  get('probeOut').textContent=ms(t);
+  document.querySelectorAll('.cursor').forEach(el=>el.style.left='calc('+100*t/xmax+'% - 1px)');
+  const pending=scenarios[2].tasks.filter(e=>e.start<=t&&e.end>t);
+  let message=pending.map(e=>e.label+' 组正在'+(e.op==='copy'?'回传画面':names[e.op])).join('，');
+  if(!pending.length)message='本轮已经完成，此处留白仅用于对齐刻度';
+  else if(pending.length===2)message+='。两个独立组可以同时前进';
+  else if(pending[0].op==='infer')message+='，仿真线程已完成本轮工作';
+  else message+='，推理线程等待这一组的新观测';
+  get('now').textContent='流水方案此刻　'+message+'。';
+}
+function info(p){
+  const roles=['仿真','推理','训练'];
+  let first=0;
+  get('cards').innerHTML=roles.map((name,i)=>{
+    const count=+p.layout[i], ids=Array.from({length:count},(_,j)=>first+j).join('、');
+    first+=count;
+    return name+'　GPU '+ids;
+  }).join('<br>')+'<br>回放　CPU 主存';
+  get('config').textContent='每组 '+32/groups+' 个环境，共 4 轮。';
+  document.querySelectorAll('[data-k]').forEach(el=>el.setAttribute('aria-pressed',+el.dataset.k===groups));
+}
+function draw(){
+  const p={layout:get('layout').value};
+  for(const k of ['fixed','xfer','sample','update']){
+    p[k]=+get(k).value;
+    get(k+'Out').textContent=ms(p[k]);
+  }
+  info(p);
+  const big=calculate(p,1,false), seq=calculate(p,groups,false), pipe=calculate(p,groups,true);
+  scenarios=[big,seq,pipe];xmax=Math.max(...scenarios.map(s=>s.collect));
+  const titles=['整批串行','分组串行','分组流水'];
+  get('gantt').innerHTML=scenarios.map((s,i)=>'<div class="chart"><div class="charttitle '+(i===2?'titleGreen':'')+'"><b>'+titles[i]+'　'+s.k+' × '+s.n+' 环境</b><span class="time">'+ms(s.collect)+'</span></div>'+lane('仿真端',s.tasks,xmax,['sim','copy'])+lane('推理端',s.tasks,xmax,['infer'])+'</div>').join('')+axis(xmax);
+  const delta=big.collect-pipe.collect;
+  get('win').textContent=groups===1?'只有一组环境，仿真和推理之间没有可穿插的独立工作。试试 2 组。':
+    '拆组增加 '+ms(seq.collect-big.collect)+'，跨组重叠省下 '+ms(seq.collect-pipe.collect)+'。与整批相比，每轮'+
+    (Math.abs(delta)<1e-8?'耗时相同。':(delta>0?'节省 ':'反而多用 ')+ms(Math.abs(delta))+'。');
+  get('chain').innerHTML=lane('仿真端',pipe.whole,pipe.done,['sim','copy'],false)+lane('推理端',pipe.whole,pipe.done,['infer'],false)+lane('学习端',pipe.whole,pipe.done,['replay','learn'],false)+axis(pipe.done);
+  get('baseTime').textContent=ms(big.done);
+  get('pipeTime').textContent=ms(pipe.done);
+  get('gain').textContent=(big.done/pipe.done).toFixed(2)+'×';
+  get('mainComment').textContent='每轮采集 '+ms(pipe.collect)+'，回放抽样 '+ms(8*p.sample)+'，SAC 更新 '+ms(8*pipe.upd)+'。'+
+    (Math.abs(pipe.study-pipe.collect)<1e-8?'采集和学习刚好平衡。':pipe.study>pipe.collect?
+       (p.sample>pipe.upd?'学习端较慢，抽样占了大头。先检查数据搬运，再考虑增加训练卡。':'学习端较慢，SAC 更新占用更多时间。观察训练卡能否分担计算。'):
+       '采集端较慢，学习线程要等待新一轮的更新额度。观察仿真端和推理端的长空档。');
+  get('table').innerHTML=scenarios.map((s,i)=>'<tr><td>'+titles[i]+'</td><td>'+f(s.collect*4)+'</td><td>'+f(s.done-s.collect*4)+'</td><td>'+f(s.done)+'</td></tr>').join('');
+  const variants=['211','121','112'].map(layout=>calculate({...p,layout},groups,true));
+  const fastest=Math.min(...variants.map(s=>s.done));
+  const leaders=variants.filter(s=>s.done-fastest<1e-8).map(s=>s.layout).join('、');
+  get('layouts').innerHTML=variants.map(s=>'<tr class="'+(s.done-fastest<1e-8?'best':'')+'"><td>'+s.layout+(p.layout===s.layout?' · 当前':'')+'</td><td>'+f(s.collect)+'</td><td>'+f(s.study)+'</td><td>'+f(s.done)+'</td></tr>').join('');
+  get('decision').textContent='在当前假设下，'+leaders+' 最快，总耗时 '+ms(fastest)+'。'+
+      (pipe.done-fastest<1e-8?'当前配置已达到三种方案中的最短时间。可改分组数再试。':'从当前方案切换，四轮可省 '+ms(pipe.done-fastest)+'。实际部署还要考虑迁移和同步成本。');
+  get('formula').textContent='当前每组仿真 '+ms(pipe.sim)+'，传输 '+ms(p.xfer)+'，推理 '+ms(pipe.infer)+'。';
+  // Position the cursor in the first overlap when changing the setup.
+  const at=pipe.sim+p.xfer+(groups===1?pipe.infer:Math.min(pipe.sim,pipe.infer))/2;
+  get('probe').value=Math.round(1000*at/xmax);
+  current();
+}
+function preset(override={}){
+  const data={...defaults,...override};
+  groups=data.k;
+  for(const key of ['fixed','xfer','sample','update','layout'])get(key).value=data[key];
+  draw();
+}
+document.querySelectorAll('[data-k]').forEach(el=>el.onclick=()=>{groups=+el.dataset.k;draw()});
+document.querySelectorAll('[data-demo]').forEach(el=>el.onclick=()=>preset(demos[el.dataset.demo]));
+get('reset').onclick=()=>preset();
+get('probe').oninput=current;
+for(const id of ['fixed','xfer','sample','update','layout'])get(id).oninput=draw;
+preset();
+</script>
+</body>
+</html>

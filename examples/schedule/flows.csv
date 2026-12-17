@@ -1,0 +1,15 @@
+source,target,label,bytes,kind
+s0,d0,渲染完成,0,dependency
+s1,d1,渲染完成,0,dependency
+d0,c0,观测交给主机,393216,data
+d1,c1,观测交给主机,393216,data
+c0,h0,推理输入,393216,data
+c1,h1,推理输入,393216,data
+h0,i0,推理输入就绪,0,dependency
+h1,i1,推理输入就绪,0,dependency
+i0,o0,基础动作,256,data
+i1,o1,基础动作,256,data
+o1,q1,最后一组完成后交付,0,dependency
+q2,h2,训练批次,35648,data
+h2,l2,开始学习,0,dependency
+l2,sync,发布残差策略,0,dependency

@@ -1,0 +1,48 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>四张 GPU 怎么分？</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1020px;padding:26px 20px 48px;background:#f4f6f8;color:#142f43;font:16px/1.6 system-ui}small,.note{font-size:14px;color:#456175}h1{font-size:clamp(24px,4vw,36px);margin:6px 0 16px;line-height:1.28}h2{font-size:19px;margin:0 0 12px}section{padding:20px;background:white;border:1px solid #dce4e9;border-radius:14px;margin:14px 0}
+.loop,.gpu,.cols{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.loop div,.gpu div{background:#e6f3f1;border-radius:9px;padding:12px}.loop small{display:block}.loop div:nth-child(3){background:#f7eedf}.loop div:last-child{background:#e6edff}.return{margin-top:12px;text-align:center;color:#24588b;border:1px dashed #acc2d6;border-radius:8px;padding:6px;font-size:14px}.cols{grid-template-columns:1fr 1fr;gap:20px}.gpu{margin:14px 0;text-align:center}.gpu div{padding:8px;font-weight:600}.gpu .t{background:#e6edff}.gpu .i{background:#e9e5f8}.gpu small{display:block;font-weight:400}
+button{background:white;border:1px solid #96acbc;border-radius:7px;padding:9px 14px;color:#163750;font:inherit;cursor:pointer}button.on{background:#123c55;color:white}label{display:block;margin:11px 0}output{float:right;font-weight:bold}input{width:100%;accent-color:#08796c;display:block;margin:9px 0 0}.row{display:grid;grid-template-columns:68px 1fr 46px;align-items:center;margin:9px 0;font-size:14px}.bar{background:#edf1f3;border-radius:5px;margin:0 10px;height:14px}.bar div{height:100%;border-radius:5px;background:#2d8c83}.bar .lim{background:#c45920}strong{color:#00695d;font-size:24px}p{margin:8px 0}#why{background:#fff4e9;padding:10px;border-radius:6px;font-size:15px} @media(max-width:690px){.cols{grid-template-columns:1fr}.loop{grid-template-columns:1fr 1fr}section{padding:12px}.gpu div{padding:5px;font-size:14px}button{padding:7px 9px}}
+</style>
+<small>VLA × OFF-POLICY RL　 /　四卡调度演示 · 假设数值，非实测</small>
+<h1>第四张 GPU，给仿真、推理还是训练？</h1>
+<section><h2>一条经验怎么产生，又怎么影响下一次动作？</h2>
+<div class="loop">
+<div><b>① 仿真环境 ⇄</b><small>发画面和状态，执行返回的动作，得到奖励和下一帧。</small></div>
+<div><b>② VLA 推理</b><small>结合画面和指令给出动作。执行结果写入回放池。</small></div>
+<div><b>③ 回放池 →</b><small>保存新经验，随机抽取一批旧经验。抽完仍可复用。</small></div>
+<div><b>④ Learner 训练</b><small>根据回报更新策略和价值网络，定期发布新参数。</small></div>
+</div><div class="return">↶　④ 将新策略权重发回 ②，然后继续与 ① 交互</div></section>
+<section><h2>把前三张卡各分给一个角色，试试第四张卡的去向</h2>
+<div id="buttons"><button>加给仿真</button> <button>加给推理</button> <button>加给训练</button></div>
+<div class="gpu" id="cards"></div>
+<div class="cols"><div>
+<h2>调节训练要求和供数能力</h2>
+<label>每次更新需要新增几条经验 <output id="nval"></output><input id="n" type="range" min="1" max="12" value="4"></label>
+<label>回放采样上限（条/秒）<output id="rval"></output><input id="r" type="range" min="128" max="4096" step="128" value="2048"></label>
+<label>单卡仿真速度（步/秒）<output id="eval"></output><input id="e" type="range" min="16" max="320" step="8" value="160"></label>
+<small>全局 batch = 64。每步一条经验，回放写入上限 400 条/秒。仿真双卡为单卡的 1.875 倍。推理单/双卡为 120/220 步每秒，训练单/双卡为 20/34 次更新每秒。</small>
+</div><div>
+<h2>各阶段可支持的新增经验数 / 秒</h2>
+<div id="bars"></div><div id="result"></div><div id="why"></div></div></div></section>
+<p class="note">试一试：选择加给训练，再把回放采样降到 640 条/秒。此时每秒只能供 10 个 batch，训练再快也只能支撑每秒 40 条新经验。把单卡仿真降到 16 步/秒，看看该把第四张卡给谁。</p>
+<p class="note">这里假设多环境并行、阶段充分重叠、固定更新比例、已完成回放预热，显示的是稳态容量上界。通信、跨卡传输和等待会让实际速度更低。回放放在主机内存，按需传到训练卡。</p>
+<script>
+const $=id=>document.getElementById(id), buttons=[...document.querySelectorAll('button')];
+let choice=2;
+function draw(){
+ const [n,r,e]=['n','r','e'].map(id=>+$(id).value);
+ for(let id of ['n','r','e']) $(id+'val').textContent=$(id).value;
+ buttons.forEach((b,i)=>{b.className=i===choice?'on':'';b.setAttribute('aria-pressed',i===choice)});
+ const names=['仿真','推理','训练'];
+ $('cards').innerHTML=[0,1,2,choice].map((x,i)=>'<div class="'+['s','i','t'][x]+'"><small>GPU '+i+'</small>'+names[x]+'</div>').join('');
+ const caps=i=>[e*(i===0?1.875:1),i===1?220:120,400,r*n/64,(i===2?34:20)*n];
+ const c=caps(choice), rate=Math.min(...c), labels=['仿真','推理','回放写入','回放采样','训练'];
+ $('bars').innerHTML=c.map((v,i)=>'<div class="row">'+labels[i]+'<div class="bar"><div class="'+(v===rate?'lim':'')+'" style="width:'+100*v/Math.max(...c)+'%"></div></div>'+Number(v.toFixed(1))+'</div>').join('');
+ const all=names.map((_,i)=>Math.min(...caps(i))), best=Math.max(...all);
+ $('result').innerHTML='<p><strong>'+rate+'</strong> 条/秒　<strong>'+Number((rate/n).toFixed(2))+'</strong> 次更新/秒</p>';
+ $('why').textContent='当前瓶颈为'+labels.filter((_,i)=>c[i]===rate).join('、')+'。第四张卡给'+names.filter((_,i)=>all[i]===best).join('或')+'，上界为 '+best+' 条/秒。';
+}
+buttons.forEach((b,i)=>b.onclick=()=>{choice=i;draw()});document.querySelectorAll('input').forEach(x=>x.oninput=draw);draw();
+</script></html>

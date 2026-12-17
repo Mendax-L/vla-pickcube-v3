@@ -1,0 +1,210 @@
+\documentclass[UTF8,fontset=fandol,11pt,a4paper]{ctexart}
+\usepackage[margin=24mm,top=25mm,bottom=24mm,headheight=15pt]{geometry}
+\usepackage{amsmath,booktabs,xcolor,graphicx,fancyhdr,hyperref}
+\definecolor{ink}{HTML}{172F40}
+\definecolor{sea}{HTML}{006B63}
+\definecolor{grayblue}{HTML}{41596D}
+\hypersetup{colorlinks,urlcolor=ink,pdftitle={面向 VLA 强化学习的多 GPU 调度优化研究}}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\color{grayblue}智能优化课程设计\quad / \quad 实验报告}
+\fancyhead[R]{\small\color{grayblue}具身智能训练系统}
+\fancyfoot[C]{\small\color{ink}\thepage}
+\ctexset{section/format=\Large\bfseries\color{ink},subsection/format=\large\bfseries\color{ink},section/beforeskip=8pt,section/afterskip=6pt,subsection/beforeskip=8pt,subsection/afterskip=4pt}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{2em}
+\renewcommand{\arraystretch}{1.30}
+\raggedbottom
+\setlength{\emergencystretch}{2em}
+\begin{document}
+\begin{center}{\LARGE\bfseries\color{ink} 面向 VLA 强化学习的多 GPU 调度优化研究}\\[11pt]{\small 姓名\ \rule{24mm}{.4pt}\qquad 学号\ \rule{28mm}{.4pt}\qquad 班级\ \rule{24mm}{.4pt}}\end{center}
+
+{\small\noindent \textbf{摘要}　具身智能训练将环境仿真、策略推理与参数更新组织在同一条反馈回路中。学习器处理一批经验所需的时间，既取决于 GPU 上的训练计算，也取决于从主机内存抽取经验的速度。仅根据学习器的总耗时分配 GPU，容易高估加卡收益。本文区分同步同策略与异步离策略两种执行过程，并为后者建立包含有界队列与经验回放的四卡离散事件模型，在每种负载下枚举 81 种配置，并比较四种有限预算搜索方法。在单卡学习耗时相同的两种模拟负载下，将一张推理卡转给学习器，作业完成时间分别缩短 15.91\% 和 0.98\%。每种算法只查询 8 个配置时，高斯过程置信上界法选中方案的平均耗时比枚举最优值高 0.13\%；加入对数标准差为 0.10 的测量噪声后，差距扩大到 10.01\%。独立的 CPU 原型实验还表明，阶段重叠可能伴随吞吐下降。这些结果说明，调度决策需要区分可并行的计算与共享的数据供给开销，并对候选方案进行独立复测。\par}
+
+{\small\noindent \textbf{关键词}　人工智能基础设施；视觉语言动作模型；同策略与离策略学习；多 GPU 调度；贝叶斯优化\par}
+
+\section*{1 引言}
+
+人工智能基础设施（AI Infrastructure，AI Infra）负责组织训练所需的计算、存储和数据传输。在使用固定数据集的训练作业中，数据加载器可以提前准备下一批样本，使读取与计算并行。具身智能的在线训练多了一层约束。机器人下一时刻能看到什么，取决于当前策略选择的动作，训练系统必须在更新模型的同时生成后续训练数据。
+
+以单机四卡上的机器人抓取策略训练为例。仿真器持续生成交互数据，学习器却来不及完成相应的参数更新。此时，一种直观的做法是从推理端调出一张 GPU 参与训练。如果时间主要花在网络反向传播上，这次调整可能有效。如果学习器大部分时间都在等待回放池送来下一批样本，增加训练卡的收益就很有限，推理端还会损失一部分处理能力。两项作业可以表现出相同的积压速度，却需要不同的资源分配。
+
+这类决策属于作业内调度。集群调度器决定一项作业获得多少资源，训练系统还要决定这些资源在不同计算阶段如何使用。Pollux 等研究将资源分配与训练进度联系起来，指出系统吞吐和统计效率会共同影响训练收益\textsuperscript{[1]}。本文将研究范围限定在已获分配的四张 GPU 上，以完成固定数据采集量和固定更新量所需的时间衡量系统性能，保留策略质量作为独立的评价维度。
+
+视觉语言动作模型（Vision-Language-Action Model，VLA）根据视觉观测和语言指令产生机器人动作。在一次闭环交互中，仿真器需要等推理服务返回动作才可推进环境，推理服务又需要新的画面才能继续决策。学习器能否在此期间使用旧经验，取决于策略更新对样本来源的要求。同步同策略训练还需要等待本轮采集与版本发布。
+
+分布式经验回放允许采集端与学习器按不同节奏运行\textsuperscript{[2]}。在具身智能领域，RLinf-VLA 探索了仿真、策略生成与训练的资源放置，并通过独立环境分组减少采集阶段的等待\textsuperscript{[3]}。下文先用离策略模型研究经验回放造成的资源竞争，再为同步同策略训练建立独立对照，考察版本屏障对调度收益的影响。
+
+\newpage
+\section*{2 系统模型与调度目标}
+
+\subsection*{2.1 离策略负载中的环境交互与更新}
+
+本文以模拟机械臂抓取任务为目标场景。冻结的 VLA 根据图像、机器人状态和指令生成基础动作，残差策略根据当前状态和基础动作输出小幅修正。这一设计沿用残差强化学习的控制思路\textsuperscript{[4]}，通过软演员–评论家算法（Soft Actor-Critic，SAC）更新残差策略和价值网络\textsuperscript{[5]}。因此，视觉语言模型的主要计算位于推理端，学习器承担较小网络的训练。两者对 GPU 数量的响应可能有较大差异。
+
+\begin{center}\includegraphics[width=.9\linewidth]{build/fig1.pdf}\\[5pt]{\small 图 1　采集、回放与参数更新的依赖关系。虚线表示队列满时产生的反向阻塞。}\end{center}
+
+如图 1 所示，交付队列负责暂存尚未入池的新经验，容量为两个向量批次。队列满后，采集线程必须等待学习线程取走一批。经验回放池则保存已经接收的历史转移，允许同一条经验被多次抽取。一个接近满容量的回放池既可能对应训练积压，也可能对应训练空闲，因而无法单独反映学习进度。
+
+设 N 为累计入池的经验条数，W 为开始训练前收集的经验数，u 为每条新增经验对应的全局更新次数，U 为已完成的更新次数。调度器按下式计算尚未完成的更新量 D。
+
+\begin{equation}D=\lfloor u\max(0,N-W)\rfloor-U.\end{equation}
+
+每收到一个批次，学习器通常执行至多一次更新。当 D 达到阈值 H 时，学习器连续执行更新，直到 D 降至 H 的一半或以下。采集结束后，学习器执行剩余的全部更新。在此规则下，改变 H 可以调整更新发生的时刻，同时保持总训练量一致。
+
+\subsection*{2.2 优化变量与约束}
+
+设仿真、推理和学习器分别占用整数张设备，卡数记为三元组。三个模块各需至少一张卡，且总数为四张，故有（2，1，1）、（1，2，1）和（1，1，2）三种独占布局。每次运行开始前确定布局，运行期间保持不变。调度器同时选择并行环境总数 E、独立环境组数 K 和更新阈值 H。目标是在最后一条经验入池且 D 归零时，使从开始采集起累计的墙钟时间 T 最短。
+
+\newpage
+\section*{3 研究方法与实验设计}
+
+\subsection*{3.1 分组流水与离散事件模型}
+
+每轮将 E 个环境均分为 K 组。各组的当前动作均已就绪时，仿真器执行第一组动作并传回画面。推理端处理第一组画面的同时，仿真器可以执行第二组动作。各组依次经过两条执行通道，在一轮结束后统一交付。设每组仿真与观测传输耗时为 S，推理耗时为 G。首组需要经过两个阶段，此后每组的完成间隔由较慢的阶段决定。单轮采集耗时 C 为
+
+\begin{equation}C=S+G+(K-1)\max(S,G).\end{equation}
+
+令每组大小 b = E/K。为分离固定开销、批量开销和多卡扩展效率，模型采用归一化时间单位。下式中，s 和 g 表示单个环境的仿真与推理代价，r 和 l 分别为抽取一批经验与单卡更新一次的代价，L 为一次完整学习迭代的耗时。
+
+\begin{equation}S=1.2+sb/\eta_s+0.02b,\qquad G=0.9+gb/\eta_g,\qquad L=r+l/\eta_l.\end{equation}
+
+单卡倍率均为 1，双卡仿真、推理和更新的倍率分别设为 1.6、1.5 和 1.25。固定项表示发起一组任务的代价，0.02b 表示观测传输开销。采样和更新在学习线程内串行执行。模型让采集与学习独立推进，交付时检查队列空位，学习线程按更新阈值决定本轮执行多少次更新。所有系数均为控制实验设定，未按具体显卡标定。
+
+\begin{center}\small 表 1　四类模拟负载的阶段代价（归一化时间单位）\end{center}\vspace{-13pt}
+
+\begin{center}\small\begin{tabular*}{.97\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}\toprule
+负载 & 仿真 s & 推理 g & 采样 r & 更新 l & 单卡学习 r + l\\
+\midrule
+仿真开销较高 & 1.20 & 0.65 & 0.20 & 0.90 & 1.10\\
+推理开销较高 & 0.40 & 1.95 & 0.20 & 0.90 & 1.10\\
+更新开销较高 & 0.40 & 0.65 & 0.20 & 5.40 & 5.60\\
+采样开销较高 & 0.40 & 0.65 & 4.70 & 0.90 & 5.60\\
+\bottomrule\end{tabular*}\end{center}
+
+表 1 后两行构成配对实验。两者的采集负载和单卡学习耗时逐项保持一致，区别只在学习时间如何分配。每次作业采集 8,192 条经验，前 1,024 条用于预热，此后每新增 4 条经验更新一次，每次抽取 64 条。所有配置都完成 1,792 次全局更新。
+
+\subsection*{3.2 有限查询预算下的配置搜索}
+
+K 取 1、2、4，E 和 H 分别取 8、16、32。三个变量与三种布局构成 81 个候选点。对每类负载完整枚举一次，得到最短完成时间。搜索算法只能查询其中 8 个不同配置，包括共同起点，即仿真两卡、推理与训练各一卡，K = 1，E = H = 16。
+
+\newpage
+\subsection*{3.3 四卡验证的数据来源与仿真协议}
+
+本节规定服务器验证所用的数据和评估方法。表 1 的离散事件负载只描述各阶段的计算代价，不包含机器人轨迹。后续验证使用两类不同的数据。离线示范用于学习基础动作，在线交互产生的经验用于更新残差策略。下文的四卡模拟结果和 CPU 计时均未使用这些示范训练模型。
+
+离线数据来自 ManiSkill 官方示范库中 PickCube-v1 任务的关节增量控制子集\textsuperscript{[8]}。该子集由采用稠密奖励训练的 PPO 策略生成。官方元数据记录了 997 条成功轨迹，每条对应一个独立的回合种子。实验按种子的固定哈希顺序将完整轨迹划分为 897 条训练示范和 100 条离线留出示范，避免将同一轨迹的相邻画面分到不同集合。原始轨迹需先重放以恢复相机观测。留出集用于计算单步动作平均绝对误差，不参与归一化统计或参数训练。
+
+仿真环境采用 ManiSkill 3 的 PickCube-v1，使用 PhysX 在 GPU 上模拟 Franka Panda 机械臂，并通过 SAPIEN 渲染固定相机画面\textsuperscript{[9]}。机械臂需抓取方块并将其移动到指定位置。每个控制周期输入一张 128 $\times$ 128 的 RGB 图像、九维关节位置和一条固定的英语任务指令。输出由七维关节增量和一维夹爪指令组成。控制频率为 20 Hz，每回合最多执行 50 步。成功要求方块中心与目标的距离不超过 2.5 厘米，且机械臂满足环境的静止判据。
+
+基础策略采用 LeRobot 的 SmolVLA 架构，以 SmolVLM2-500M-Video-Instruct 初始化视觉语言骨干。监督训练预算为 5,000 步，每 1,000 步保存一次参数。各检查点在相同的 20 个验证回合上比较成功次数，平局时选择较早的检查点。确定基础策略后冻结其参数，所有候选布局共用同一版本。
+
+两类在线训练均不混入离线示范。SAC 分支从空回放池开始，采集 8,192 条新经验并执行 1,792 次全局更新。同步 PPO 的训练预算见第 3.5 节。完成调度选择后，基础策略和各残差策略在另外 100 个固定测试回合上逐一配对。评估记录回合种子、初始观测摘要、成功标记和动作步数，按训练种子报告成功率及其 Wilson 95\% 置信区间。该设计只检验单任务内的运行效率和控制质量，不检验跨任务的语言泛化。
+
+\newpage
+\subsection*{3.4 从逻辑布局到物理资源}
+
+同一种卡数分配可以对应不同的物理路径。以一张仿真卡、两张推理卡和一张学习卡为例，图 2 中两张推理卡各接收部分图像。仿真进程先将画面拷回主机，通过进程间管道交给采集线程。线程在 CPU 上提取低维特征，再将推理所需的画面送入显卡。这条路径对主机计算与内存访问都提出了要求。
+
+\begin{center}\includegraphics[width=.9\linewidth]{build/hw.pdf}\\[5pt]{\small 图 2　四卡闭环中的主要数据路径和有效载荷。箭头宽度不代表带宽。}\end{center}
+
+将像素转换移至推理卡，可使每轮 RGB 双向载荷减少 60\%。CPU 仍须计算池化特征，设备还需完成类型转换。实验固定环境数和策略权重，分别比较传输耗时、推理时间及闭环吞吐。若只有传输变快，应检查该阶段是否已被其他计算覆盖。另在相同卡序下改变可用 CPU 核集合，观察最忙线程、采样耗时与队列等待能否同时解释吞吐变化。
+
+显存可行性按卡判断。设备级采样覆盖渲染器等外部分配，进程内另记张量与缓存分配器峰值。不同进程的峰值可能错开，低频采样也可能遗漏瞬态峰值。实验将显存不足和超过预留上限的配置统一排除，再按每对设备的拓扑和双向拷贝测试选择卡序。双卡学习器需要跨卡交换数据，适合检验互联代价。
+
+每次运行固定角色。设旧、新布局的稳定吞吐为 a、b，剩余经验数为 N。仅当 b 大于 a 且 N(1/a \ensuremath{-} 1/b) 超过排空、保存、重载和预热的总时间时，切换才可能缩短工期。本文只分析这一临界条件，分别记录线程切换次数、策略发布耗时和进程外层开销，尚未执行运行中的跨卡迁移。
+
+\newpage
+\subsection*{3.5 策略版本如何约束并行执行}
+
+示范由何种策略生成，不能决定在线训练的数据使用规则。同步近端策略优化（PPO）\textsuperscript{[10]} 在版本固定时收集一批轨迹，允许在这一批上多轮训练。每轮 16 个环境各采集 32 步，以 64 条为一批遍历 4 次。8,192 条经验对应 16 轮、512 次联合优化。离策略 SAC 允许从历史经验中采样，采集和更新可以交叠。
+
+\begin{center}\includegraphics[width=.9\linewidth]{examples/schedule/ppo_example.png}\\[5pt]{\small 图 3　同步 PPO 的轮次边界示意。新策略安装后，下一轮才开始采集。}\end{center}
+
+\begin{center}\includegraphics[width=.9\linewidth]{examples/schedule/example.png}\\[5pt]{\small 图 4　异步 SAC 的局部时间线示意。当前仿真与上一批网络更新可以同时进行。}\end{center}
+
+图 3、图 4 采用手工示例展示事件依赖。正式实验固定环境数，在每种负载内部对比整批、拆组串行和拆组流水。不同算法每步的计算量不同，因此分别报告相对自身串行基线的时间缩短率与独立测试成功率。
+
+\newpage
+\section*{4 实验结果与分析}
+
+\subsection*{4.1 回放采样对资源分配收益的影响}
+
+对每一种分卡方式分别优化 K、E 和 H，得到表 2。四类负载的最优组合均取 K = 4、E = 32、H = 8，因此同一行内各列的差异可以直接归于模型中的设备分配。仿真开销和推理开销占主导时，分别向对应阶段分配第二张卡可使作业最早完成。
+
+\begin{center}\small 表 2　不同分卡方案的最短作业时间（归一化时间单位，粗体为行内最小值）\end{center}\vspace{-13pt}
+
+\begin{center}\small\begin{tabular*}{.97\linewidth}{@{\extracolsep{\fill}}lrrr@{}}\toprule
+负载 & 两张仿真卡 & 两张推理卡 & 两张训练卡\\
+\midrule
+仿真开销较高 & \textbf{9,111.44} & 12,354.11 & 12,795.68\\
+推理开销较高 & 17,769.36 & \textbf{12,751.76} & 18,074.40\\
+更新开销较高 & 10,956.64 & 10,781.43 & \textbf{9,066.40}\\
+采样开销较高 & 10,956.64 & 10,781.43 & \textbf{10,675.60}\\
+\bottomrule\end{tabular*}\end{center}
+
+后两行在双推理卡布局下的作业耗时均为 10,781.43。将其中一张推理卡调给学习器后，更新开销较高的作业用时缩短 15.91\%，采样开销较高的作业仅缩短 0.98\%。两项作业虽然都以双训练卡布局最快，但后者的优势不足一个百分点，轻微的额外通信或调度开销就可能改变排序。
+
+\begin{center}\includegraphics[width=.9\linewidth]{build/fig2.pdf}\\[5pt]{\small 图 5　将一张推理卡转给学习器的相对时间收益。负值表示调整后作业更慢。}\end{center}
+
+为确定收益何时消失，保持 r + l = 5.6，连续改变采样占比。如图 5 所示，双卡只加速参数更新，单次迭代能节省的时间为 0.2l。采样占比升至约 89.21\% 时，两种方案的作业耗时相等。此后，学习端节约的时间已不足以补偿推理端减少一张卡的损失。该交点依赖设定的双卡倍率、队列容量和工作量，不能直接用作服务器的调度阈值。
+
+\newpage
+\subsection*{4.2 有限测量下的搜索效果}
+
+本文以随机搜索和邻域贪心作为基线。贪心法优先改变一个变量，仅接受吞吐不下降的提案。模拟退火采用相同邻域，对吞吐比为 q 的提案，以 min(1, exp(log(q)/$\tau$)) 的概率接受\textsuperscript{[6]}。第 i 次提案的温度为 0.12 $\times$ 0.8$^{i}$，i 从 1 开始。高斯过程置信上界法（GP-UCB）依据既有观测预测未试配置的对数吞吐，选取预测均值与 1.5 倍预测标准差之和最大的点\textsuperscript{[7]}。布局按类别处理，其他变量按以 2 为底的对数距离计算相似性。
+
+每次搜索返回观测吞吐最高的已查配置。以该方案在无噪声模型中的用时相对枚举最短时间的超出比例衡量误差。四类负载各重复 100 个搜索种子，等权汇总。噪声实验对观测吞吐乘以对数正态扰动，扰动的自然对数均值为零、标准差为 $\sigma$。同一配置在相同种子下向所有算法返回相同观测。
+
+\begin{center}\small 表 3　八次查询后所选配置的平均超额耗时（\%，越低越好）\end{center}\vspace{-13pt}
+
+\begin{center}\small\begin{tabular*}{.97\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}\toprule
+方法 & 固定起点 & 随机起点 & 固定起点 $\sigma$ = 0.05 & 固定起点 $\sigma$ = 0.10\\
+\midrule
+随机搜索 & 8.59 & 7.95 & 9.66 & 12.55\\
+邻域贪心 & 7.16 & 6.81 & 9.04 & 13.92\\
+模拟退火 & 9.23 & 8.39 & 9.98 & 13.62\\
+GP-UCB & \textbf{0.13} & \textbf{0.38} & \textbf{5.18} & \textbf{10.01}\\
+\bottomrule\end{tabular*}\end{center}
+
+表 3 前两列不加噪声。在固定起点下，模拟退火的平均超额耗时比贪心法高 2.07 个百分点。每次搜索扣除起点后仅剩七次提案，允许暂时接受较差配置在这一预算下没有带来平均收益。GP-UCB 的优势也随噪声增大而减小。在 $\sigma$ = 0.10 时，只有 58.75\% 的搜索能将耗时控制在最优值的 5\% 以内，无噪声时这一比例为 100\%。
+
+\subsection*{4.3 CPU 原型的执行时间分解}
+
+离散事件模型假设同一阶段的服务时间在并发前后保持稳定。为检查这一假设，本文在 Apple Silicon 主机上用 PyTorch 运行二维到达任务，以手写控制器替代 VLA，保留独立环境组、线程交付和回放更新逻辑。每次处理 1,024 条转移，16 个环境分为两组，使用三个配对种子。纯采集对照中，串行和流水的完成回合数、重置后额外推理量逐种子相同。
+
+串行模式的仿真与策略计算区间合计 4.81 毫秒。开启流水后，两个区间合计增至 7.87 毫秒，其中 1.31 毫秒重叠。两类区间之外的用时由 5.58 降至 4.92 毫秒。合并计算后，总用时从 10.38 增至 11.48 毫秒。主机阶段重叠率平均达到 48.00\%，配对吞吐量却平均下降 9.54\%。这次短测说明，单独计算重叠时长会遗漏阶段自身耗时的变化。
+
+\newpage
+\section*{5 讨论与结论}
+
+接入 SAC 后，每次运行预热 128 条经验并完成 224 次更新。流水相对分组串行的三次吞吐变化分别为 \ensuremath{-}5.58\%、\ensuremath{-}54.56\% 和 +3.76\%。第二次运行的参数更新计时从 234.55 增至 518.77 毫秒，占该次总用时增量的 93.5\%。日志可以将异常定位在更新区间，但无法区分线程争用、操作系统调度或其他干扰。三个短样本不足以估计稳定的硬件加速比。
+
+四卡仿真与原型计时揭示了调度器需要区分的两类开销。其一是学习端可通过增加设备而缩短的计算时间，其二是并发后各阶段额外占用的时间。前者决定了将资源转向学习器的潜在收益，后者决定了这些收益最终能保留多少。实际部署时，分开记录回放采样、数据传输和设备计算，再比较候选布局的完整作业时间，比只根据队列积压作决策更有依据。
+
+本研究的结论限于所构造的负载及 CPU 原型。四类负载均在相同的分组、环境数与阈值组合处取得最优值，反映出模型未充分描述显存压力和大批次效率饱和，可能使依赖参数相似性的搜索方法受益。100 个随机种子反映的是搜索路径与观测误差的变化，不能视为 100 种独立硬件负载。
+
+后续验证将采用四张 RTX 6000D，在相同抓取任务下按实际训练语义验证调度。离策略分支可用实测扩展效率重新估计图 5 的交点，同策略分支则分析轮次屏障与发布开销。当前实验尚未测量该平台上的内核并发或机器人任务成功率，因此不能由作业完成时间推断策略达到目标性能所需的训练时间。
+
+\section*{参考文献}
+
+{\small\hangindent=1.7em\noindent [1] Qiao A, Choe S K, Subramanya S J, et al. \href{https://www.usenix.org/conference/osdi21/presentation/qiao}{Pollux: Co-adaptive Cluster Scheduling for Goodput-Optimized Deep Learning}. OSDI, 2021.\par}
+
+{\small\hangindent=1.7em\noindent [2] Horgan D, Quan J, Budden D, et al. \href{https://arxiv.org/abs/1803.00933}{Distributed Prioritized Experience Replay}. ICLR, 2018.\par}
+
+{\small\hangindent=1.7em\noindent [3] Zang H, Wei M, Xu S, et al. \href{https://arxiv.org/abs/2510.06710}{RLinf-VLA: A Unified and Efficient Framework for Reinforcement Learning of Vision-Language-Action Models}. arXiv:2510.06710, 2025.\par}
+
+{\small\hangindent=1.7em\noindent [4] Johannink T, Bahl S, Nair A, et al. \href{https://arxiv.org/abs/1812.03201}{Residual Reinforcement Learning for Robot Control}. ICRA, 2019.\par}
+
+{\small\hangindent=1.7em\noindent [5] Haarnoja T, Zhou A, Abbeel P, Levine S. \href{https://proceedings.mlr.press/v80/haarnoja18b.html}{Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor}. ICML, 2018.\par}
+
+{\small\hangindent=1.7em\noindent [6] Kirkpatrick S, Gelatt C D, Vecchi M P. \href{https://doi.org/10.1126/science.220.4598.671}{Optimization by Simulated Annealing}. Science, 1983, 220(4598): 671–680.\par}
+
+{\small\hangindent=1.7em\noindent [7] Srinivas N, Krause A, Kakade S M, Seeger M. \href{https://arxiv.org/abs/0912.3995}{Gaussian Process Optimization in the Bandit Setting: No Regret and Experimental Design}. ICML, 2010.\par}
+
+{\small\hangindent=1.7em\noindent [8] Hao Su Lab. \href{https://huggingface.co/datasets/haosulab/ManiSkill_Demonstrations/blob/main/demos/PickCube-v1.zip}{ManiSkill Demonstrations, PickCube-v1}. Hugging Face Datasets.\par}
+
+{\small\hangindent=1.7em\noindent [9] ManiSkill Contributors. \href{https://maniskill.readthedocs.io/en/latest/}{ManiSkill 3 Documentation}. Simulation environments and demonstration replay.\par}
+
+{\small\hangindent=1.7em\noindent [10] Schulman J, Wolski F, Dhariwal P, et al. \href{https://arxiv.org/abs/1707.06347}{Proximal Policy Optimization Algorithms}. arXiv:1707.06347, 2017.\par}
+
+\end{document}

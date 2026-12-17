@@ -1,0 +1,152 @@
+\documentclass[UTF8,fontset=fandol,11pt,a4paper]{ctexart}
+\usepackage[margin=23mm,top=25mm,bottom=23mm,headheight=16pt]{geometry}
+\usepackage{amsmath,booktabs,xcolor,fancyhdr,tikz,hyperref}
+\definecolor{ink}{HTML}{163442}
+\definecolor{sea}{HTML}{087B72}
+\definecolor{indigo}{HTML}{4855AD}
+\definecolor{amber}{HTML}{BE6918}
+\definecolor{muted}{HTML}{456573}
+\hypersetup{colorlinks,urlcolor=sea}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\color{sea}\small VLA + RL\quad / \quad GPU 调度实验课}
+\fancyhead[R]{\small\color{muted}单机四卡 \quad · \quad 智能优化}
+\fancyfoot[L]{\small\color{muted}ManiSkill \quad / \quad SmolVLA \quad / \quad Residual SAC}
+\fancyfoot[R]{\color{sea} \thepage\quad / \quad 4}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.35}
+\raggedbottom
+\newcommand{\lesson}[2]{{\color{sea}\bfseries\large #1}\par\vspace{1mm}{\color{ink}\bfseries\huge #2}\par\vspace{2mm}}
+\newcommand{\subt}[1]{\par\vspace{2mm}{\large\bfseries\color{sea} #1}\par}
+\newcommand{\tip}[1]{\par\medskip\noindent\begingroup\setlength{\fboxsep}{9pt}\colorbox{sea!7}{\parbox{\dimexpr\linewidth-18pt}{\color{ink}#1}}\endgroup\par}
+\newcommand{\block}[5]{\fill[#1,rounded corners=1.5pt] (#2,#4) rectangle (#3,#4+.70);\node[font=\small\bfseries,text=white] at ({(#2+#3)/2},#4+.35){#5};}
+\begin{document}
+\color{ink}
+\lesson{01\quad 从依赖关系开始}{分了四张卡，为什么还要互相等？}
+假设有 32 个独立的模拟机器人。GPU 0 运行仿真与渲染，GPU 1、2 并行处理 VLA 推理，GPU 3 根据回放样本训练残差策略。这一布局记为 121。先让训练暂停，只看采集一轮的时间。下面是与交互页一致的假设值。
+
+\subt{同一个机器人必须按顺序，不同机器人可以交错}
+每组当前动作已经准备好。仿真器执行动作，返回新画面；VLA 看到画面才能预测下一动作。把全部机器人分成 A、B 两组，每组 16 个。A 组推理需要 A 的画面，却不需要 B 的画面，这就给 B 组仿真留出了时间。
+\begin{center}
+\begin{tikzpicture}[x=.406cm,y=.62cm]
+\foreach \x in {0,8,16,24,32}{\draw[ink!14] (\x,-.15)--(\x,9.4);\node[below,font=\small] at (\x,-.15){\x};}
+\node[below,font=\small] at (34,-.15){ms};
+\foreach \y/\title/\val in {7/整批串行/29,3.6/分组串行/32,0.2/分组流水/24}{
+\node[anchor=west,font=\bfseries] at (-3.4,\y+2.15){\title};
+\node[anchor=east,font=\small\bfseries] at (32,\y+2.15){\val\ ms};
+\node[left,font=\small] at (0,\y+1.2){仿真};
+\node[left,font=\small] at (0,\y+.35){推理};
+\block{ink!5}{0}{32}{\y}{}
+\block{ink!5}{0}{32}{\y+.85}{}}
+\block{sea}{0}{13}{7.85}{全部}
+\block{amber}{13}{14}{7.85}{}
+\block{indigo}{14}{29}{7}{全部}
+\foreach \y in {4.45,1.05}{\block{sea}{0}{7}{\y}{A}\block{amber}{7}{8}{\y}{}}
+\block{indigo}{8}{16}{3.6}{A}
+\block{sea}{16}{23}{4.45}{B}
+\block{amber}{23}{24}{4.45}{}
+\block{indigo}{24}{32}{3.6}{B}
+\block{indigo}{8}{16}{.2}{A}
+\block{sea}{8}{15}{1.05}{B}
+\block{amber}{15}{16}{1.05}{}
+\block{indigo}{16}{24}{.2}{B}
+\draw[ink,densely dashed,thick] (12,.1)--(12,2.08);
+\end{tikzpicture}
+
+\small {\color{sea}绿色为仿真}\qquad {\color{amber}橙色为观测回传}\qquad{\color{indigo}蓝色为推理}\qquad 灰色为空闲
+\end{center}
+
+\subt{为什么要做三组实验？}
+只比较 29 和 24，会漏掉两种相反的影响。同样 32 个环境，分两组依次做需要 32 毫秒，多出 3 毫秒。保持分组不变，开启流水省下 8 毫秒，最后净省 5 毫秒。若拆批代价超过 8 毫秒，即使能并行，整体仍会变慢。
+
+\tip{\textbf{动手试试}\quad 打开 teaching.html，把游标放在 12 毫秒。此时 A 正在推理，B 正在仿真。再点“拆得太细”，解释为什么更多分组未必更快。}
+\newpage
+\lesson{02\quad 把学习器放回来}{采集加速，训练能快多少？}
+\subt{区分交付队列、回放池和训练欠额}
+采集端把完成的一批经验交给有界队列。队列满了，采集端要等。学习线程取走这批经验，把它写进回放池。抽取训练样本并不会移除这些经验；池满时，新经验覆盖较早的经验。回放池占用率无法告诉我们还欠多少次更新。
+
+设预热后每新增 4 条经验做一次完整 SAC 更新，批量为 64。每轮 32 条新经验，对应 8 次更新，抽取 $8\times64=512$ 个样本位置。学习器可反复抽中同一条经验。
+\[
+ D=\left\lfloor u\max(0,N-W)\right\rfloor-U,\qquad u=1/4.
+\]
+$N$ 为累计入池条数，$W$ 为预热量，$U$ 为已完成更新次数。当欠额 $D$ 达到阈值 $H$，程序优先补更新，直到欠额降至一半或以下。最后清空所有欠额。
+
+\subt{把一轮时间变成总时间}
+交互页简化为已预热、每轮立即安排 8 次更新、队列足够大。令 $C$ 为采集时间，$L$ 为抽样加训练时间。第一轮要先采集，最后一轮要等更新结束。中间三轮可以重叠，耗时由较慢的一端决定。
+\[
+ T_4=C+3\max(C,L)+L.
+\]
+\begin{center}
+\begin{tabular}{lrrrr}
+\toprule
+场景 & 每次抽样 & 每轮学习 $L$ & 整批 $T_4$ & 流水 $T_4$\\
+\midrule
+默认 & 0.5 ms & 16 ms & 132 ms & 112 ms\\
+回放变慢 & 7 ms & 68 ms & 301 ms & 296 ms\\
+\bottomrule
+\end{tabular}
+\end{center}
+两行都假设每次参数更新耗时 1.5 毫秒。第一行的采集端决定节奏，节约 5 毫秒可以重复兑现四次。第二行的学习端决定节奏，只有启动时间缩短了 5 毫秒。若此时还有一张空闲卡，先测抽样和传输，再判断加卡是否值得。
+
+\subt{识别一个无效实验}
+如果总环境数为 4，一轮只产生一次更新额度，而训练代码每批常规就能完成一次更新。预热对齐后，阈值 8、16、32 都不会触发。把这三组列为不同调度策略，会高估搜索空间的大小。
+\tip{\textbf{验收}\quad 打开 trace.csv，看 high\_trigger 和最后一行的 pending。若从来没有触发阈值，就不能把速度变化解释为阈值控制的贡献。}
+\newpage
+\lesson{03\quad 先预测，再实测}{怎样借鉴 RLinf-VLA？}
+\subt{从部署到时间线}
+\href{https://arxiv.org/html/2510.06710v3}{RLinf-VLA 第 IV-A 节，图 3--6}依次讨论共置、分离、混合和细粒度流水。共置能减少部分数据搬运，但组件可能争用算力和显存。分离能隔离资源，却可能让一侧等另一侧。论文典型的混合布局让仿真与生成分卡，训练阶段再使用全部卡。它还测量不同批量下的计算耗时，选择采集配置。
+
+本实验保留持续运行的离策略 SAC 学习器，只更新小型残差网络。训练卡在采集时也可以忙碌，因此必须同时考虑学习速度和数据新鲜度。一次运行内不迁移模型，每轮末尾仍有同步点。
+\begin{center}
+\begin{tabular}{lllll}
+\toprule
+布局 & GPU 0 & GPU 1 & GPU 2 & GPU 3\\
+\midrule
+211 & 仿真 & 仿真 & 推理 & 训练\\
+121 & 仿真 & 推理 & 推理 & 训练\\
+112 & 仿真 & 推理 & 训练 & 训练\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subt{用串行记录推演并发}
+第 $j$ 组仿真及回传耗时 $s_j$，推理耗时 $g_j$。令 $S_j$ 和 $F_j$ 分别表示仿真结束和推理结束时刻。两条执行通道各自按序处理，初始时刻为 0。
+\[
+ S_j=S_{j-1}+s_j,\qquad F_j=\max(S_j,F_{j-1})+g_j.
+\]
+式中的最大值代表两个条件：画面已经到达，推理设备也已经空闲。第一页每组 $s_j=g_j=8$，于是 $F_1=16$，$F_2=24$。
+
+\texttt{profile\_plan.py} 用首个种子的整批与分组串行记录估算各布局的流水时间，再把采集和学习线程通过容量为 2 的交付队列连接。其余种子只用于验证。若预测最快方案与实测最佳不同，报告选错带来的额外时间，区分服务时间估计误差和资源争用。
+
+\tip{\textbf{读日志的顺序}\quad 先看 timeline.csv 里同一组的 step 是否先于 infer；再看不同组是否重叠；最后看完整工作量是否更快。主机计时包含等待和进程通信，确认硬件并发还需要 GPU 分析工具。}
+\newpage
+\lesson{04\quad 何时才需要智能优化？}{把模拟退火放到对照实验里}
+\subt{先问能否穷举}
+只有三种分卡时，直接测完最清楚。把布局与整批、拆组串行、拆组流水交叉，得到九个能解释原因的对照。进一步加入分组数、总环境数和更新欠额阈值后，搜索空间可达 $3\times3\times3\times3=81$ 个点。若每点都要跑一段真实训练，才有理由研究有限测量预算下的搜索。
+
+\subt{退火能解决什么，不能解决什么？}
+某布局增加推理卡后，小批次不足以发挥第二张卡的作用，速度可能先下降；随后的增大批量又可能使它优于原布局。贪心法在第一步就会拒绝。退火保留一定概率走过这一步。设新旧吞吐比为 $r$，则接受概率为
+\[
+ p=\min(1,\exp(\log(r)/T)).
+\]
+例如慢了 $5\%$，温度 0.10 时接受概率约 $60\%$，温度 0.02 时约 $8\%$。这说明它为什么可能有效。它没有利用完整的测量历史来估计未试过的配置，且偶然抖动可能改变选择。
+
+\subt{同样只允许查询八次}
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+方法 & 要检验的假设\\
+\midrule
+随机搜索 & 不使用任何结构，能找到多好的点？\\
+邻域贪心 & 一次改一个变量，只接受不变差的提案是否足够？\\
+模拟退火 & 使用相同邻域，允许暂时变差有没有价值？\\
+GP-UCB & 利用已有测量预测速度和不确定性，能否节省试验？\\
+\bottomrule
+\end{tabular}
+\end{center}
+用独立种子复测各自的推荐点。相同点可共享结果，禁止提前看到未查询点的成绩。除速度外，还要比较独立机器人任务的成功率。若要验证优化器优劣，还需要更换搜索种子重复筛选。
+
+\tip{\textbf{本地反例}\quad CPU 玩具任务的纯采集测试中，两组流水出现了约 46\%--50\% 的主机阶段重叠，吞吐却比分组串行平均低 9.54\%。三次短测只能说明重叠不保证加速。RTX 6000D 的结论留给服务器实测。}
+
+\small 延伸阅读：\href{https://doi.org/10.1126/science.220.4598.671}{模拟退火原文} \quad / \quad \href{https://arxiv.org/abs/0912.3995}{GP-UCB} \quad / \quad \href{https://github.com/RLinf/RLinf/blob/main/rlinf/workers/env/env_worker.py}{RLinf 采集代码}
+\end{document}

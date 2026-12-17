@@ -1,0 +1,127 @@
+{
+  "protocol": "pickcube-scheduling-v3.0",
+  "status": "not_run",
+  "environment": {
+    "gpu_model": "RTX 6000D",
+    "gpu_count": 4,
+    "allocated_gpu_uuids": [],
+    "cpu_quota": null,
+    "memory_gib": null,
+    "versions": {
+      "os": null,
+      "python": null,
+      "driver": null,
+      "cuda": null,
+      "pytorch": null,
+      "lerobot": null,
+      "mani_skill": null,
+      "sapien": null
+    },
+    "project_commit_or_hash": null
+  },
+  "hardware": {
+    "topology_file": "hardware/topology.json",
+    "transfer_file": "hardware/transfers.csv",
+    "nvlink_observation": null,
+    "peer_access_observation": null,
+    "cpu_small": null,
+    "cpu_full": null,
+    "numa_placement": null,
+    "chosen_order_pair": [],
+    "order_rationale": null,
+    "minimum_free_mib_per_card": null,
+    "memory_preflight_evidence": [],
+    "host_monitor_enabled": null,
+    "profiler_scope": null,
+    "runtime_role_migration": false
+  },
+  "dataset": {
+    "source": "haosulab/ManiSkill_Demonstrations",
+    "archive": "demos/PickCube-v1.zip",
+    "expected_sha256": "b2d4afb30fa309755862b98c342e6ee18918253c93f3bbac16ed6670748f26d8",
+    "verified_sha256": null,
+    "subset": "PickCube-v1/rl/trajectory.none.pd_joint_delta_pos.physx_cuda",
+    "expected_train": 897,
+    "expected_val": 100,
+    "actual_train": null,
+    "actual_val": null,
+    "train_transitions": null,
+    "val_transitions": null,
+    "split_csv_sha256": null
+  },
+  "sim": {
+    "task": "PickCube-v1",
+    "robot": "panda",
+    "camera": "base_camera",
+    "rgb_shape": [
+      128,
+      128,
+      3
+    ],
+    "state_dim": 9,
+    "action_dim": 8,
+    "control": "pd_joint_delta_pos",
+    "control_hz": 20,
+    "reward": "normalized_dense",
+    "horizon": 50
+  },
+  "model": {
+    "architecture": "smolvla",
+    "backbone": "HuggingFaceTB/SmolVLM2-500M-Video-Instruct",
+    "revision": null,
+    "sft_steps": null,
+    "selected_step": null,
+    "selection_reason": null,
+    "checkpoint_sha256": null,
+    "val_mae": null
+  },
+  "rl": {
+    "selected_workloads": [],
+    "selection_basis": null,
+    "actual_trainable_parameters": null,
+    "actual_reuse_rule": null,
+    "actual_policy_lag_limit": null,
+    "primary_algorithm": null,
+    "reference_only": {
+      "sac": {
+        "algorithm": "residual_sac",
+        "frozen_vla": true,
+        "capacity": 100000,
+        "steps": 8192,
+        "warmup": 1024,
+        "global_batch": 64,
+        "utd": 0.25,
+        "expected_updates": 1792
+      },
+      "ppo": {
+        "algorithm": "residual_ppo",
+        "frozen_vla": true,
+        "steps": 8192,
+        "rollout_size": 512,
+        "envs": 16,
+        "horizon": 32,
+        "epochs": 4,
+        "global_batch": 64,
+        "expected_rounds": 16,
+        "expected_updates": 512
+      }
+    }
+  },
+  "evaluation": {
+    "selection_seed_range_inclusive": [
+      1000000,
+      1000019
+    ],
+    "test_seed_range_inclusive": [
+      2000000,
+      2000099
+    ],
+    "policies": []
+  },
+  "completed_stages": [],
+  "excluded_runs": [],
+  "failures": [],
+  "missing_metrics": [],
+  "deviations": [],
+  "planned_stages": []
+}

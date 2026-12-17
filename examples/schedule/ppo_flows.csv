@@ -1,0 +1,14 @@
+source,target,label,bytes,kind
+sim0,obs,渲染完成,0,dependency
+obs,cpu,观测回主机,393216,data
+cpu,rgb,上传图像,393216,data
+rgb,act,基础策略输入,0,dependency
+act,out,预测动作,256,data
+out,gae,本轮轨迹齐备,0,dependency
+gae,mb,准备本轮优势,0,data
+mb,up,训练批次,19456,data
+up,learn,小批次就绪,0,dependency
+learn,copy,完成本轮更新,0,dependency
+copy,install,权重快照,0,data
+install,next,启用新版本,0,data
+next,sim1,下一轮动作,0,data

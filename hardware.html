@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'">
+<title>四卡 VLA 训练 · 硬件与调度</title>
+<style>
+:root{--ink:#18354a;--teal:#00776a;--rust:#b54d24;--sub:#536b7a;--rule:#d6e2e6;--paper:#fff;--soft:#f0f5f5;--amber:#99630f;--blue:#3568ae}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f2f5f5;font:15px/1.6 system-ui,-apple-system,"PingFang SC","Microsoft Yahei",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{width:min(1180px,94%);margin:auto}
+header{background:#123146;color:white;border-top:4px solid #16aa91}
+header>div{padding:23px 0 18px;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+h1{margin:3px 0;font-size:clamp(22px,3vw,31px);letter-spacing:.04em}
+h2{font-size:20px;margin:0 0 12px}h3{font-size:16px;margin:0 0 8px}
+header small{color:#9cded1;letter-spacing:.17em;font-size:12px;font-weight:bold}
+header aside{color:#deebef;font-size:13px}
+#status{font-weight:600;color:#a0e3d5;font-size:15px}
+nav,.controls,.switches{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+nav{margin:18px 0;gap:4px;background:white;border:1px solid var(--rule);padding:6px;border-radius:12px}
+button,select,input{font:inherit;color:inherit}
+button,select{background:var(--paper);border:1px solid var(--rule);border-radius:7px;padding:7px 12px;cursor:pointer;max-width:100%;font-weight:550}
+button:hover,select:hover{background:#e9f3f1}
+nav button{flex:1 0 auto;border:0;color:var(--sub)}
+button.active{background:var(--teal);color:white}
+input{accent-color:var(--teal);width:100%;cursor:pointer}
+label{font-size:14px;color:var(--sub);display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:100%}
+section{display:none}section.active{display:block}
+article,.panel{background:var(--paper);border:1px solid var(--rule);border-radius:12px;padding:clamp(14px,2vw,24px);margin:14px 0;min-width:0;break-inside:avoid}
+.panel{background:#e6f3ef;border-color:#b9dad3}
+.panel p{margin:5px 0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.top h2,.top h3{margin:0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}
+.grid article{margin:0}
+p{margin:10px 0}
+.note,footer,.dim{font-size:13px;color:var(--sub)}
+footer{margin:22px auto 40px}
+code,.mono{font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+code{background:#f0f5f6;border-radius:3px;padding:3px 6px}
+.chip{font-size:12px;color:var(--teal);background:#e6f3ef;padding:3px 10px;border-radius:18px;font-weight:600}
+.gold{color:var(--amber);background:#fff3d9}
+.scroll{overflow-x:auto}
+.flow{width:100%;display:block;min-width:690px}
+svg{display:block;max-width:100%;font-family:inherit}
+svg text{fill:var(--ink)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:16px}
+.cards>div{background:var(--soft);padding:13px;border-radius:8px;min-width:0}
+.cards small{display:block;color:var(--sub);font-size:13px}
+.cards b{font-size:22px;display:block;line-height:1.5;color:var(--ink);word-break:break-word}
+b.good,.good{color:var(--teal)}
+b.warn,.warn{color:var(--rust)}
+.line{display:grid;grid-template-columns:minmax(80px,24%) minmax(70px,1fr) minmax(72px,auto);align-items:center;gap:12px;margin:13px 0;font-size:14px}
+.line>span{overflow-wrap:anywhere}
+.bar{background:#ebf0f2;border-radius:4px;height:14px;display:flex;overflow:hidden}
+.bar i{height:100%;background:var(--teal);display:block}
+.line .bar{height:20px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--sub);margin:14px 0}
+.legend span:before{display:inline-block;background:var(--c);width:10px;height:10px;content:"";margin-right:5px;border-radius:2px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:12px 0;white-space:nowrap;text-align:right}
+th,td{padding:9px 10px;border-bottom:1px solid var(--rule)}
+td:first-child,th:first-child{text-align:left}
+th{font-size:13px;background:var(--soft);color:var(--sub);font-weight:600}
+td .bar{min-width:95px}
+td small{display:block;font-size:12px}
+.matrix{border-collapse:separate;border-spacing:4px}
+.matrix th,.matrix td{text-align:center;border:0;border-radius:5px;padding:13px 8px}
+.matrix td{font-size:19px;font-weight:bold}
+.matrix small{font-size:12px;font-weight:400}
+.matrix th{color:var(--ink)}
+#runbar{margin:10px 0;background:#e5edef;padding:11px;border-radius:8px;gap:15px}
+#runbar[hidden]{display:none}
+.empty{background:#f5f8f9;border:1px dashed #b9cbd2;padding:20px 16px;border-radius:8px;margin:14px 0;color:var(--sub)}
+.sliders label{display:flex;justify-content:space-between;align-items:center;margin:10px 0 0}
+.sliders output{font-weight:bold;color:var(--ink)}
+#curve{margin-top:10px}
+details{margin-top:10px}summary{cursor:pointer;color:var(--teal)}
+.strategy{border-top:4px solid var(--teal)}
+.strategy .scroll{margin:14px 0}
+.lanes{min-width:430px;display:grid;grid-template-columns:54px repeat(8,minmax(0,1fr));grid-template-rows:repeat(3,36px);gap:4px;background:var(--soft);border-radius:8px;padding:8px;font-size:13px}
+.lanes span,.lanes b{display:grid;place-items:center}
+.lanes b{color:var(--sub);font-weight:500}
+.lanes span{font-weight:600;background:var(--teal);color:white;border-radius:5px;white-space:nowrap}
+.lanes .train{background:var(--blue)}
+.lanes .sync{background:var(--rust)}
+.lanes .wait{color:var(--sub);background:repeating-linear-gradient(120deg,#f6f8fa,#f6f8fa 5px,#e5ebee 5px,#e5ebee 7px);border:1px solid var(--rule)}
+.strategy .stepcount{font-size:22px;font-weight:bold;margin-top:12px}
+.strategy .note{margin-top:3px}
+.strategy button{color:var(--teal)}
+.roundbar{display:flex;background:var(--soft);height:14px;min-width:135px;border-radius:3px;overflow:hidden}
+.roundbar i{display:block;height:100%}
+@media(max-width:750px){.grid{grid-template-columns:1fr}.line{font-size:13px;gap:6px}nav button{font-size:14px}article{padding:14px} .cards b{font-size:19px}}
+@media print{body{background:white}nav,button,footer{display:none}article{border:0;padding:0}header{color:var(--ink);background:white}header aside,#status,header small{color:var(--sub)}.flow{min-width:0}.grid{display:block}.grid article{margin:18px 0}.scroll{overflow:visible}table{font-size:10px}th,td{padding:5px} *{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header><div><div><small>AI INFRA　 /　PICKCUBE-V1</small><h1>四卡 VLA 训练的硬件与调度</h1></div><aside><div id="status"></div>ManiSkill 3　·　SmolVLA　·　残差 PPO / SAC</aside></div></header>
+<main>
+<nav id="tabs" aria-label="分析视图"></nav>
+<div class="controls" id="runbar" hidden><label>实验阶段 <select id="stage"></select></label><label>运行记录 <select id="trial"></select></label><span id="badge"></span></div>
+<section id="strategy" class="active">
+<article><div class="top"><h2>四张卡，哪些工作可以同时做？</h2><span class="chip">两种参考负载 · 每次 8,192 条转移</span></div>
+<p>仿真卡生成观测，推理卡用冻结的 SmolVLA 预测基础动作，CPU 叠加残差动作，学习卡更新残差策略。能否让学习卡在采集期间继续工作，取决于下一批数据允许使用哪个版本的策略。</p>
+<div class="legend"><span style="--c:var(--teal)">环境交互与采集</span><span style="--c:var(--blue)">训练数据与更新</span><span style="--c:var(--rust)">发布策略</span>从左至右表示先后关系，格宽不代表实测时长。</div></article>
+<div class="grid">
+<article class="strategy">
+<div class="top"><h2>残差 PPO</h2><span class="chip">同步 · 同策略 on-policy</span></div>
+<div class="scroll"><div class="lanes" role="img" aria-label="PPO 用版本 v 采集，计算优势，完成多轮优化并发布，下一轮采集使用新版本">
+<b>采集</b><span style="grid-column:span 2">版本 v</span><span class="wait" style="grid-column:span 4">等待新版本</span><span style="grid-column:span 2">版本 v+1</span>
+<b>训练</b><span class="wait" style="grid-column:span 2">等本轮数据</span><span class="train">GAE</span><span class="train" style="grid-column:span 2">优化 × 4</span>
+<b style="grid-column:1;grid-row:3">发布</b><span class="sync" style="grid-column:7;grid-row:3">同步</span>
+</div></div>
+<p>同一版策略采集 512 条转移。用广义优势估计（GAE）计算优势，再把本轮数据打乱，遍历 4 遍，每批 64 条。发布新权重后，下一轮才开始采集。</p>
+<div class="stepcount">16 轮 · 512 次优化</div><p class="note">8,192 ÷ 512 = 16 轮，每轮 4 × (512 ÷ 64) = 32 步。</p>
+<p><b>调度重点</b>　同轮内可以让不同环境组的仿真和推理重叠。跨轮有同步屏障，加快采集后还要检查优化与发布的用时。</p>
+<div id="openPpo"></div>
+</article>
+<article class="strategy">
+<div class="top"><h2>残差 SAC</h2><span class="chip">异步 · 异策略 off-policy</span></div>
+<div class="scroll"><div class="lanes" role="img" aria-label="SAC 采集端持续向队列提交，学习器边入池边采样更新，周期性发布权重">
+<b>采集</b><span style="grid-column:span 3">采集与提交</span><span style="grid-column:span 3">继续采集</span><span style="grid-column:span 2">取新权重</span>
+<b>训练</b><span class="train" style="grid-column:3 / span 2">队列 → 入池</span><span class="train" style="grid-column:span 3">回放采样与更新</span><span class="train">更新</span>
+<b style="grid-column:1;grid-row:3">发布</b><span class="sync" style="grid-column:6 / span 2;grid-row:3">周期同步</span>
+</div></div>
+<p>采集端将转移送进队列，学习端写入回放池。前 1,024 条用于预热，此后每增加 4 条安排一次全局更新，每批抽取 64 条。学习端每 8 次更新发布一次残差权重。</p>
+<div class="stepcount">1,024 条预热 · 1,792 次更新</div><p class="note">(8,192 − 1,024) ÷ 4 = 1,792 次全局更新。</p>
+<p><b>调度重点</b>　学习器可以在采集期间使用旧数据。检查队列等待、更新欠额和样本的版本滞后，判断两端能否跟上彼此。</p>
+<div id="openSac"></div>
+</article>
+</div>
+<div class="panel"><b>如何做公平的对照？</b><p>两种负载都收集 8,192 条转移，但更新次数、每步计算和数据复用方式不同。仅在同一种负载、同一阶段和相同种子下比较调度方案。两种算法的转移速度不能用来判定算法优劣，学习质量还需独立回合评估。</p></div>
+</section>
+<section id="flow">
+<div class="panel"><b>SAC 数据路径教学示例</b><p>上半图展示两种负载共有的图像与动作路径。下半图中的回放池、学习批次和周期发布仅适用于此处的 SAC 实现。PPO 只使用本轮数据，发布完成后才采集下一轮。</p></div>
+<article><div class="top"><h2>一次控制周期，图像经过哪里？</h2><span class="chip">按张量形状推算</span></div>
+<p class="note">调整布局和并行环境数。图中显示所有组、所有卡的合计量。角色按逻辑卡序 0123 分配。</p>
+<div class="controls">
+<label>布局 <select id="layout"><option value="121">121　双卡推理</option><option value="211">211　双卡仿真</option><option value="112">112　双卡学习</option></select></label>
+<label>环境数 <select id="envs"><option>8</option><option selected>16</option><option>32</option></select></label>
+<label>图像传输 <select id="dtype"><option value="4">CPU 转 FP32</option><option value="1">uint8 上卡后转换</option></select></label>
+</div>
+<div id="map" class="scroll"></div><div id="flowcards"></div></article>
+<div class="grid"><article><h2>哪一段传输可以缩减？</h2><div id="rgbbars"></div>
+<p>两次传输合计减少 <b class="good">60%</b>。CPU 为残差策略计算池化特征的工作仍然存在。图中不计重置帧、关节状态、进程间复制和总线协议开销。</p></article>
+<article><h2>回放池会占满显存吗？</h2><p>这里的回放池在 CPU 内存中。每条转移存储 139 个 FP32 值、两个布尔量和一个版本号，占 566 B。容量 10 万条时，张量约占 <b>53.98 MiB</b>。</p>
+<p>学习器每次从 CPU 取 64 条，只传五个张量。小批量可能受多次拷贝发起开销影响。到「卡间互联」切换五次拷贝与一次打包，检验这个猜想。</p></article></div>
+<div class="panel"><b>如何验证图像优化有效？</b><p>先在「阶段耗时」比较两种模式的图像上传和预处理，再到「对照实验」看相同种子下的闭环吞吐。如果只改善上传时间，就检查时间线上的仿真、回放和更新是否已经占满关键路径。</p></div>
+</section>
+<section id="limits">
+<div class="panel"><b>SAC 稳态吞吐教学示例</b><p>这里允许采集和回放学习重叠。同步 PPO 要把每轮采集、GAE、优化和同步的耗时串起来，不能套用这里的最小容量公式。可在「训练时间线」查看 PPO 每轮实测。</p></div>
+<article><div class="top"><h2>第四张卡放在哪里？</h2><span class="chip gold">教学假设 · 不参与实测排名</span></div>
+<p>先给仿真、推理和学习各一张卡。将余下的一张依次放到三个位置，观察 CPU 或数据搬运会不会抵消加卡收益。</p>
+<div class="controls"><button data-scene="infer">推理慢</button><button data-scene="cpu">CPU 紧张</button><button data-scene="bus">传输受限</button><button data-scene="learn">学习慢</button><button data-scene="sample">回放慢</button></div></article>
+<div class="grid"><article class="sliders"><h2>输入服务时间与资源预算</h2>
+<div id="knobs"></div>
+<label>图像上传方式 <select id="boundtype"><option value="4">FP32</option><option value="1">uint8</option></select></label>
+<p class="note">单卡时间为一个批次在设备上的计算时间除以环境数。学习以一次全局更新计。CPU 时间为整个进程树每条经验消耗的核毫秒，包含对应更新和回放的 CPU 工作。</p>
+</article><article><h2>闭环吞吐上界 · 转移 / 秒</h2><div id="ceilings"></div><div id="bottleneck"></div></article></div>
+<article><h2>把三个布局放在一起看</h2><div id="allbounds"></div>
+<p class="note">沿用报告第 3.1 节的双卡倍率假设，仿真 1.6、推理 1.5、更新 1.25。默认更新比为 1/4。每个布局的容量取各资源上界的最小值。仿真、推理与学习可以重叠，学习线程内部的采样和更新串行。</p>
+<details><summary>推导与适用条件</summary>
+<p>设仿真、推理单卡耗时为 s、g 毫秒 / 条，采样和更新为 r、l 毫秒 / 批。三项上界依次为 1000η_s/s、1000η_g/g、4000/(r + l/η_l)。若可用 c 个逻辑核，每条经验消耗 u 核毫秒，则 CPU 上界为 1000c/u。并行不充分、单线程热点或限流会让实际能力更低。</p>
+<p>为演示链路争用，假定所有 RGB 双向流量与回放上传共享一个有效总预算 B GB/s。每条经验的近似通信量为 49152 × (1 + 上传像素字节数) + 35648 / 4 字节。传输上界为 B × 10⁹ 除以这一数值。双向独立、有多个 PCIe 根端口或存在 GPU 直连时，应拆开计算每条路径的流量。</p>
+<p>这个稳态上界忽略启动、重置、分组屏障、队列等待、权重发布和多卡归并额外成本。它适合提出可检验的假设，正式排序仍需同工作量的闭环时间。</p></details></article>
+</section>
+<section id="links"><article><div class="top"><h2>逐卡核对 PCIe 链路</h2><span class="chip">服务器探测</span></div><div id="linkinfo"></div></article>
+<article><div class="top"><h2>四卡单向拷贝热力图</h2><div class="controls"><label>载荷 <select id="payload"></select></label><label>指标 <select id="linkmetric"><option value="GB_s">有效带宽 GB/s</option><option value="median_us">中位数 μs</option><option value="p95_us">P95 μs</option></select></label></div></div><div id="matrix"></div>
+<p class="note">从行设备复制到列设备。色深表示数值更大。拓扑来自 nvidia-smi，P2P 能力来自 CUDA。复制成功也可能经由主机中转。链路状态未知时查看 topology.json，不能按无 NVLink 或无 P2P 处理。</p></article>
+<article><h2>CPU 与 GPU 之间的双向拷贝</h2><div id="hostlinks"></div><p class="note">沿用上方载荷和指标。pageable 为普通内存，pinned 为页锁定内存。结果包含拷贝发起与端点同步。打包对照只测拷贝，未包含打包和解包。</p></article>
+</section>
+<section id="timeline"></section>
+<section id="resources"><div id="preflight"></div><div id="pressure"></div></section>
+<section id="cost"></section>
+<section id="compare"><article><div class="top"><h2>相同种子上的吞吐差异</h2><div class="controls"><label>对照组 <select id="pair"></select></label><label>基线 <select id="ref"></select></label></div></div><div id="pairs"></div></article></section>
+<section id="switch">
+<div id="observed"></div>
+<div class="grid"><article class="sliders"><div class="top"><h2>换布局能省下多少时间？</h2><span class="chip gold">假设情景</span></div>
+<p class="note">滑块均为演算输入。实际作业使用静态角色分配，尚无热迁移样本。</p>
+<label for="old">原布局吞吐 <output id="oldout"></output></label><input id="old" type="range" min="10" max="1500" step="10" value="100">
+<label for="next">新布局吞吐 <output id="nextout"></output></label><input id="next" type="range" min="10" max="1500" step="10" value="120">
+<label for="over">排空、保存、重载与预热 <output id="overout"></output></label><input id="over" type="range" min="0" max="300" step="1" value="15">
+<label for="remain">剩余交互量 <output id="remainout"></output></label><input id="remain" type="range" min="1024" max="65536" step="1024" value="8192">
+</article><article><h2>切换后的净节省时间</h2><div id="curve"></div><div id="verdict"></div></article></div>
+<article><h2>三种开销分别解释</h2><p><b>CPU 线程切换</b>　下方曲线按线程累计计数作差。主动切换可能来自等待，非主动切换可能来自抢占。次数无法直接折算为时间。</p>
+<p><b>策略发布</b>　<span id="syncDescription">同步 PPO 每轮发布一次。异步 SAC 每 8 次更新发布一次。两种发布节奏影响采集等待的方式不同。</span></p>
+<p><b>GPU 上下文切换与角色迁移</b>　多个仿真进程可能争用同一卡。要量化 GPU 调度切换需另采有权限的 GPU 时间线。进程总耗时减应用窗口还含初始化、退出和写盘，不可用作迁移成本。</p>
+<div id="switchlines"></div></article>
+</section>
+<footer>本页可离线使用。服务器执行 <code>python build_dashboard.py runs</code> 后打开 <code>runs/dashboard.html</code>，可用浏览器打印当前视图。缺测数据保留为空。</footer>
+</main>
+<script id="measurements" type="application/json">{}</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), set=(id,html)=>$(id).innerHTML=html;
+const data=JSON.parse($('measurements').textContent), runs=data.runs||[], hw=data.hardware||{}, links=hw.transfers||[], devices=hw.cards||[], pairs=data.pairs||{};
+const esc=x=>String(x??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const valid=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(+v);
+const f=(v,d=1)=>valid(v)?(+v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
+const div=(a,b)=>valid(a)&&valid(b)&&+b!==0?+a/+b:null;
+const empty=s=>`<div class="empty">${s}</div>`;
+const options=(values,dict={})=>values.map(x=>`<option value="${esc(x)}">${esc(dict[x]||x)}</option>`).join('');
+const table=(head,rows)=>`<div class="scroll"><table><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`;
+const cards=items=>'<div class="cards">'+items.map(([key,v])=>`<div><small>${key}</small><b>${v}</b></div>`).join('')+'</div>';
+const teal='#00776a', rust='#b54d24', navy='#18354a', blue='#3568ae';
+const bar=(v,m,c=teal)=>valid(v)&&m>0?`<div class="bar"><i style="width:${Math.min(100,Math.max(0,100*v/m))}%;background:${c}"></i></div>`:'—';
+const legend=keys=>'<div class="legend">'+keys.map(([c,t])=>`<span style="--c:${c}">${t}</span>`).join('')+'</div>';
+const stageNames={rollout:'纯采集'};
+for(const [stage,label] of Object.entries({diagnostic:'同步诊断',closed:'闭环训练',matrix:'布局与时序',tune:'搜索确认',io:'图像格式',topology:'卡序',cpu_small:'受限 CPU',cpu_full:'完整 CPU',cpu_pair:'CPU 许可集对照'})){
+ stageNames[stage]='SAC · '+label;
+ stageNames['ppo_'+stage]='PPO · '+label;
+}
+const modes={strategy:'策略与调度',flow:'SAC 数据路径',limits:'SAC 瓶颈演算',links:'卡间互联',timeline:'训练时间线',resources:'显存与 CPU',cost:'阶段耗时',compare:'对照实验',switch:'切换成本'};
+const diag=s=>String(s.diagnose).toLowerCase()==='true';
+const kind=r=>r.stage==='rollout'?'rollout':r.summary.algorithm||(r.stage.startsWith('ppo_')?'ppo':'sac');
+const kindLabel={ppo:'同步 PPO',sac:'异步 SAC',rollout:'纯采集'};
+function strategyLinks(){
+ for(const [id,algorithm] of [['openPpo','ppo'],['openSac','sac']]){
+   const matching=runs.filter(r=>kind(r)===algorithm);
+   if(!matching.length){set(id,'<span class="dim">等待服务器运行记录</span>');continue;}
+   const target=matching.find(r=>r.stage===(algorithm==='ppo'?'ppo_closed':'closed'))||matching[0];
+   set(id,`<button>查看 ${algorithm.toUpperCase()} 训练时间线 →</button>　<span class="dim">${matching.length} 次运行</span>`);
+   $(id).querySelector('button').onclick=()=>{
+     $('stage').value=target.stage;
+     changeStage();
+     activate('timeline');
+   };
+ }
+}
+function split(layout,order){
+ let names=['仿真','推理','学习'], p=0;
+ return [...layout].map((v,i)=>({name:names[i],ids:[...order.slice(p,p+=+v)]}));
+}
+function drawFlow(){
+ const n=+$('envs').value,w=+$('dtype').value,vol=n*128*128*3/1048576,roles=split($('layout').value,'0123');
+ const box=(x,y,width,t,u,main=false)=>`<rect x="${x}" y="${y}" width="${width}" height="78" rx="9" fill="${main?'#e7f5f1':'#eef3f7'}" stroke="${main?'#8bc3b7':'#c5d5dd'}"/><text x="${x+width/2}" y="${y+32}" font-size="17" font-weight="700">${t}</text><text x="${x+width/2}" y="${y+56}" font-size="14">${u}</text>`;
+ const arrow=(x1,x2,y,c,words,up)=>`<path d="M${x1} ${y} H${x2}" stroke="${c}" stroke-width="2" marker-end="url(#${c.slice(1)})"/><text x="${(x1+x2)/2}" y="${y+(up?-12:22)}" font-size="14" style="fill:${c}">${words}</text>`;
+ const g=i=>'GPU '+roles[i].ids.join(' + ');
+ set('map',`<svg viewBox="0 0 1000 302" class="flow" text-anchor="middle" role="img" aria-label="仿真到主机、推理、经验回放与更新的数据路径"><defs>${[teal,rust,navy].map(c=>`<marker id="${c.slice(1)}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6Z" fill="${c}"/></marker>`).join('')}</defs>
+ ${box(8,36,196,'仿真与渲染',g(0))}${box(378,36,244,'主机 CPU','进程通信 · 池化 · 残差决策',true)}${box(796,36,196,'SmolVLA 推理',g(1))}
+ ${arrow(205,376,54,teal,'图像 '+f(vol,3)+' MiB',true)}${arrow(623,794,54,rust,'图像 '+f(vol*w,3)+' MiB',true)}
+ ${arrow(377,206,96,navy,'执行动作 '+(n*32)+' B')}${arrow(795,624,96,navy,'基础动作 '+(n*32)+' B')}
+ <path d="M500 114 V180" stroke="${teal}" stroke-width="2" marker-end="url(#00776a)"/><text x="568" y="153" font-size="14">交付 ${n} 条经验</text>
+ ${box(378,182,244,'经验回放池','CPU · 均匀采样',true)}${box(796,182,196,'残差 SAC 更新',g(2))}
+ ${arrow(623,794,220,teal,'34.81 KiB / 批',true)}
+ <path d="M894 260 V284 H315 V151 H420 V116" fill="none" stroke="${navy}" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#18354a)"/>
+ <text x="157" y="206" font-size="15" font-weight="bold">每 8 次更新</text><text x="157" y="231" font-size="14">发布一份残差策略 →</text></svg>`);
+ set('flowcards',cards([['仿真卡 → CPU',f(vol,3)+' MiB'],['CPU → 推理卡',f(vol*w,3)+' MiB'],['每轮 RGB 合计',f(vol*(w+1),3)+' MiB'],['每次学习更新',f(35648,0)+' B']]));
+ set('rgbbars',legend([[teal,'仿真卡 → CPU'],[rust,'CPU → 推理卡']])+[4,1].map(k=>`<div class="line"><span>${k===4?'FP32':'uint8'}</span><div class="bar"><i style="width:20%"></i><i style="background:${rust};width:${20*k}%"></i></div><b>${f(vol*(k+1),3)} MiB</b></div>`).join(''));
+}
+
+
+const payloadNames={bulk:'大块连续传输',rgb_uint8_E16:'16 张 RGB · uint8',rgb_fp32_E16:'16 张 RGB · FP32',qpos_E16:'16 组关节位置',actions_E16:'16 组动作',replay_B64_5copies:'SAC 回放 · 五次拷贝',replay_B64_packed:'SAC 回放 · 一次打包'};
+set('payload',options(Object.keys(payloadNames),payloadNames));
+const id4=[0,1,2,3];
+function drawLinks(){
+ const m=$('linkmetric').value, rows=links.filter(x=>x.payload===$('payload').value);
+ const get=(s,t,kind='D2D')=>rows.find(r=>r.src===String(s)&&r.dst===String(t)&&(kind==='D2D'?r.direction===kind:r.host_memory===kind))?.[m];
+ const vals=rows.filter(r=>r.direction==='D2D'&&valid(r[m])).map(r=>r[m]), max=Math.max(1e-12,...vals);
+ const no=empty('待服务器运行 <code>python probe_links.py runs/hardware</code> 后重建看板。空白表示未测量或探测失败。');
+ set('linkinfo',devices.length?table(['逻辑卡 / 物理编号','型号','PCI 总线地址','NUMA','空闲时','H2D 负载下'],devices.map(d=>[`GPU ${esc(d.logical)} / ${esc(d.nvidia_smi_index)}`,esc(d.name),esc(d.pci_bus_id),d.numa==='-1'?'未知':esc(d.numa),esc(d.idle),esc(d.h2d_load)]))+`<p class="note">依据 UUID 匹配作业分配的卡。短时负载采样可能错过链路升频，不能用标称规格替代本机探测。</p>`:no);
+ const body=id4.map(i=>`<tr><th>GPU ${i}</th>`+id4.map(j=>{
+   if(i===j)return '<td style="background:#f1f5f5;color:#8da1ab">·</td>';
+   const v=get(i,j),ratio=valid(v)?v/max:0,p=hw.peer?.[i]?.[j],cap=p===true?'P2P 可用':p===false?'P2P 不可用':'P2P 未知',rel=hw.topo_m?.[i]?.[j]||'未识别';
+   return `<td style="background:rgba(0,116,100,${.05+.93*ratio});color:${ratio>.55?'white':navy}">${f(v,2)}<small>${esc(rel)} · ${cap}</small><small>PCIe ${esc(hw.p2p_pcie?.[i]?.[j])} / NVLink ${esc(hw.p2p_nvlink?.[i]?.[j])}</small></td>`;
+ }).join('')+'</tr>').join('');
+ set('matrix',`<div class="scroll"><table class="matrix"><tr><th>源 ↓　目的 →</th>${id4.map(i=>'<th>GPU '+i+'</th>').join('')}</tr>${body}</table></div>`+(rows.length?`<p class="note">每次有效载荷 ${f(rows.find(r=>valid(r.bytes))?.bytes,0)} B。PCIe 与 NVLink 一行保留驱动报告的 P2P 状态码。</p>`:no));
+ const hostMax=Math.max(1e-12,...rows.filter(r=>r.direction!=='D2D'&&valid(r[m])).map(r=>r[m]));
+ set('hostlinks',rows.length?table(['路径','普通内存','pageable','页锁定内存','pinned'],id4.flatMap(i=>[['cpu',i],[i,'cpu']].map(([a,b])=>{
+ const v=get(a,b,'pageable'),u=get(a,b,'pinned'),label=x=>x==='cpu'?'CPU':'GPU '+x;
+ return [label(a)+' → '+label(b),bar(v,hostMax,blue),f(v,2),bar(u,hostMax),f(u,2)];
+ }))):no);
+}
+function trend(title,series,metrics,unit='',floor=0){
+ const all=series.filter(r=>valid(r.t)),values=all.flatMap(r=>metrics.map(([k])=>r[k])).filter(valid);
+ if(!values.length)return '<h3>'+title+'</h3>'+empty('该时间窗口没有有效采样。');
+ const ymax=Math.max(.00001,floor,...values),xmax=Math.max(.001,...all.map(p=>p.t));
+ const x=t=>60+516*t/xmax, y=v=>173-145*v/ymax;
+ let marks=[0,.5,1].map(a=>`<path d="M60 ${y(ymax*a)}H576" stroke="#dce6e8"/><text x="54" y="${y(ymax*a)+4}" text-anchor="end">${f(a*ymax,ymax<10?2:0)}</text><text x="${x(a*xmax)}" y="193" text-anchor="middle">${f(a*xmax,1)}s</text>`).join('');
+ for(const [k,c,name] of metrics){
+   const points=all.filter(r=>valid(r[k]));
+   marks+=`<polyline points="${points.map(a=>x(a.t)+','+y(a[k])).join(' ')}" stroke="${c}" stroke-width="2" fill="none" stroke-linejoin="round"/>`;
+   marks+=points.map(a=>`<circle cx="${x(a.t)}" cy="${y(a[k])}" fill="${c}" r="2.1"><title>${name} · ${f(a.t,2)} s · ${f(a[k],2)} ${unit}</title></circle>`).join('');
+ }
+ return `<h3>${title}</h3>${legend(metrics.map(([,c,n])=>[c,n]))}<svg viewBox="0 0 610 205" font-size="13" role="img" aria-label="${title}">${marks}</svg>`;
+}
+function gantt(r){
+ const extra=kind(r)==='ppo'?{ppo_gae:'GAE',ppo_update:'PPO 优化',ppo_sync:'发布屏障'}:kind(r)==='sac'?{sample:'回放采样',learn:'学习更新'}:{};
+ const names={init:'首帧',act:'残差决策',step:'仿真与回传',infer:'推理',reset_infer:'重置推理',...extra};
+ const events=(r.timeline||[]).filter(e=>Object.hasOwn(names,e.stage));
+ if(!events.length)return empty('找不到 timeline.csv 的有效事件。');
+ const lanes=Object.keys(names).filter(k=>events.some(e=>e.stage===k));
+ const a=Math.min(...events.map(e=>e.start_s)),b=Math.max(...events.map(e=>e.end_s)),d=Math.max(1e-9,b-a);
+ const X=t=>125+850*(t-a)/d,H=55+lanes.length*39;
+ let graph=lanes.map((k,i)=>`<text x="106" y="${i*39+32}" text-anchor="end">${names[k]}</text><rect x="125" width="850" y="${i*39+10}" height="32" rx="3" fill="#f0f4f5"/>`).join('');
+ for(const e of events){
+  const row=lanes.indexOf(e.stage);
+  if(row<0)continue;
+  const color=extra[e.stage]?rust:valid(e.group)&&e.group>=0?[teal,blue,'#99630f','#865698'][e.group]||navy:navy;
+  graph+=`<rect x="${X(e.start_s)}" y="${row*39+14}" width="${Math.max(.55,X(e.end_s)-X(e.start_s))}" height="24" rx="2" fill="${color}"><title>${names[e.stage]} · 周期 ${esc(e.cycle)} · 组 ${esc(e.group)} · ${f((e.end_s-e.start_s)*1000,3)} ms</title></rect>`;
+ }
+ for(let j=0;j<=5;j++){
+   const t=a+d*j/5;
+   graph+=`<text x="${X(t)}" y="${H-9}" text-anchor="middle">${f(t,3)}s</text>`;
+ }
+ const keys=[teal,blue,'#99630f','#865698'].flatMap((c,i)=>events.some(e=>e.group===i)?[[c,'环境组 '+i]]:[]);
+ if(events.some(e=>extra[e.stage]))keys.push([rust,kind(r)==='ppo'?'优势估计、优化与发布':'采样与学习']);
+ return `<div class="scroll"><svg class="flow" viewBox="0 0 1020 ${H}" font-size="14" role="img" aria-label="各阶段主机区间时间线">${graph}</svg></div>`+legend([...keys,[navy,'跨组操作']]);
+}
+function ppoRounds(rounds){
+ if(!rounds.length)return empty('尚无 PPO 逐轮记录，无法分解采集、优势估计、优化与发布耗时。');
+ const parts=[['collect_s',teal,'采集'],['gae_s',navy,'GAE'],['update_s',blue,'优化'],['sync_s',rust,'发布']];
+ const max=Math.max(0,...rounds.filter(x=>valid(x.round_s)).map(x=>x.round_s));
+ const breakdown=x=>{
+   if(!max||!parts.every(([k])=>valid(x[k])&&x[k]>=0))return '—';
+   return '<div class="roundbar">'+parts.map(([k,c,label])=>`<i style="width:${100*x[k]/max}%;background:${c}" title="${label} ${f(x[k],4)} s"></i>`).join('')+'</div>';
+ };
+ const times=rounds.map(x=>[f(x.round,0),f(x.behavior_version,0)+' → '+f(x.published_version,0),breakdown(x),f(x.round_s,3),f(x.collect_s,3),f(x.sim_wait_s,3),f(x.gae_s,4),f(x.update_s,3),f(x.sync_s*1000,2)]);
+ const details=rounds.map(x=>[f(x.round,0),f(x.transitions,0)+' / '+f(x.total_transitions,0),f(x.updates,0)+' / '+f(x.total_updates,0),f(x.episodes,0),f(x.successes,0),f(x.reward_sum,2),f(x.pi_loss,4),f(x.value_loss,4),f(x.approx_kl,5),f(x.clip_fraction,4)]);
+ return `<article><div class="top"><h2>PPO 每轮的同步开销</h2><span class="chip">${rounds.length} 条轮次记录</span></div>
+ ${legend(parts.map(([,c,label])=>[c,label]))}
+ ${table(['轮次','采集版 → 发布版','分段耗时','总计 s','采集 s','其中仿真未覆盖 s','GAE s','优化 s','发布 ms'],times)}
+ <p class="note">色条使用统一时间尺度，对齐最长一轮。总计取自整轮计时，可能包含分段之外的操作。「仿真未覆盖」是同一采集周期内未与推理或重置推理重叠的 step 主机区间，已计入采集，含进程通信和数据传输。它不能单独证明仿真卡空闲。</p>
+ <details><summary>核对每轮样本、优化步数与策略变化</summary>
+ ${table(['轮次','转移 / 累计','优化 / 累计','回合','成功','回报和','策略损失','价值损失','近似 KL','裁剪比例'],details)}
+ <p class="note">训练期间的成功记录用于检查运行状态。任务成功率需使用独立评估回合。</p></details></article>`;
+}
+function pipeline(r){
+ const s=r.summary,k=kind(r);
+ const metrics=[['总耗时 / s',f(s.seconds,2)],['转移 / s',f(s.rate,2)],['采集周期 P95 / ms',f(s.p95_collect_ms,2)],['采集阶段主机重叠',valid(s.host_overlap)?f(100*s.host_overlap)+'%':'—']];
+ if(k==='ppo')metrics.push(['每轮转移',f(s.rollout_size,0)],['每轮遍历次数',f(s.epochs,0)]);
+ if(k==='sac')metrics.push(['更新 / s',f(s.updates_s,2)],['学习端等队列 / s',f(s.queue_wait_s,2)]);
+ const title={ppo:'PPO · 同轮采集与跨轮屏障',sac:'SAC · 采集与学习的重叠',rollout:'纯采集 · 仿真与推理的重叠'}[k];
+ const main=`<article><div class="top"><h2>${title}</h2><span class="chip">${diag(s)?'同步诊断 · 不参与排名':'应用内计时'}</span></div>${cards(metrics)}
+ <p class="note">布局 ${esc(s.layout)}　卡序 ${esc(s.gpu_order)}　环境 ${esc(s.envs)}　分组 ${esc(s.groups)}　${k==='sac'?'欠额上限 '+esc(s.limit)+'　':''}图像 ${esc(s.image_transfer)}　转移 ${f(s.transitions,0)}　更新 ${f(s.updates,0)}</p>
+ ${gantt(r)}<p class="note">摘取应用中部最多 80 个连续事件，短窗口可能未跨越轮次边界。悬停查看周期、组号与时长。主机区间含传输与等待，无法据此确认 GPU 内核并发。极短事件用最小像素宽度显示。</p></article>`;
+ if(k==='ppo')return main+ppoRounds(r.rounds||[]);
+ if(k!=='sac')return main;
+ return main+`<div class="grid"><article>${trend('每轮学习结束后的更新欠额',r.progress||[],[['pending',rust,'尚欠的全局更新']],'次')}</article><article>${trend('回放经验的版本滞后',r.progress||[],[['age',blue,'最近一次采样的平均版本差']],'版')}</article></div>
+ <div class="panel">当欠额反复回落且学习端长时间等队列，优先检查仿真、推理与上传。若更新挤成一段、采集端提交等待变长，应继续拆分采样和优化器时间。曲线只记录本轮消费后的状态，阈值触发次数为 ${f(s.high_triggers,0)}。</div>`;
+}
+function resources(r){
+ const s=r.summary, role=split(s.layout||'121',s.gpu_order||'0123');
+ const gpuRows=r.gpus.map(g=>{
+   const i=devices.find(d=>d.uuid===g.uuid)?.logical,title=role.find(q=>q.ids.includes(String(i)))?.name;
+   return [i===undefined?esc(g.uuid.slice(-10)):`GPU ${esc(i)} · ${esc(title)}`,f(g.used_mib,0)+' / '+f(g.total_mib,0),bar(g.used_mib,g.total_mib,div(g.used_mib,g.total_mib)>.9?rust:teal),f(g.util_pct)+'%',bar(g.util_pct,100,blue),f(g.power_w)];
+ });
+ const mem=r.memory.map(m=>[esc(m.device),esc(m.role),esc(m.pid)+' / '+esc(m.group),f(div(m.peak_allocated_bytes,1048576)),f(div(m.peak_reserved_bytes,1048576)),f(div(m.reserved_bytes,1048576))]);
+ return `<article><div class="top"><h2>每张卡的显存压力与计算负载</h2><span class="chip">整卡 · 应用窗口</span></div>
+ ${gpuRows.length?table(['设备','采样峰值 / 总量 MiB','占用比例','平均利用率','利用率','均功率 W'],gpuRows):empty('没有可匹配的 GPU 采样。检查 VLA_GPU_UUIDS、monitor_errors.csv 及应用时间窗口。')}
+ <p class="note">约每秒采样一次，包含渲染、驱动与同卡其他进程，可能漏掉短峰。利用率反映采样期间的活动程度，不能直接推算算力或吞吐。</p>
+ <h3>PyTorch 分配器 · 进程全生命周期</h3>${mem.length?table(['卡号','角色','PID / 组','分配峰值 MiB','保留峰值 MiB','末次保留 MiB'],mem):empty('没有 memory.json。')}
+ <p class="note">分配器数据包含启动期，组号 −1 表示跨组。不同进程不同时刻的峰值不能相加。保留量已包含分配量，SAPIEN 等外部分配可能不在此表。</p></article>
+ <div class="grid"><article>${trend('主机线程与 GPU 活动率（%）',r.series,[['hot_pct',rust,'最忙线程'],['util_pct',teal,'各卡平均'],['throttle_pct',blue,'叶 cgroup 限流周期占比']],'%',100)}</article>
+ <article>${trend('进程树 CPU 用量',r.series,[['cores',teal,'占用的逻辑核数']],'核')}</article></div>
+ <article>${trend('最满一张卡的显存用量（GiB）',r.series.map(p=>({...p,used_gib:div(p.used_mib,1024)})),[['used_gib',blue,'逐时刻最大值，图中纵轴为 GiB']],'GiB')}
+ <p class="note">CPU 和 GPU 按 UTC 匹配，相距超过 0.6 秒则分开记录。折线连接可用样本，最多展示 200 个时间点。一个线程持续接近 100% 时，即使总核数有余也可能出现串行瓶颈。需再用 CPU 许可集对照验证。父级限额见 host_cgroup.csv。</p></article>`;
+}
+
+
+const translation={ppo_gae:'优势与回报估计',ppo_snapshot_d2h:'发布策略与价值网络',ppo_install_cpu:'加载新版本',ppo_minibatch_cpu:'本轮小批次准备',ppo_batch_h2d:'本轮训练数据上传',ppo_forward_backward_step:'PPO 联合更新',ppo_metrics_readback:'训练指标回读',sim_physics_render:'仿真与渲染',sim_observation_d2h:'观测回传',sim_step_input_h2d:'仿真动作上传',sim_reset:'环境重置',sim_reset_input_h2d:'重置索引上传',ipc_wait:'管道等待',ipc_observation_send:'观测打包与发送',ipc_recv_unpickle:'接收与反序列化',ipc_pickle_send:'发送指令',ipc_cpu_concat:'主机拼接',cpu_image_features:'主机图像特征',vla_rgb_h2d:'推理图像上传',vla_resize_normalize:'缩放与格式转换',vla_qpos_h2d:'关节状态上传',vla_processor_reset:'预处理与重置',vla_forward:'策略前向',vla_postprocess_d2h:'后处理与动作回传',cpu_residual:'残差决策',replay_insert:'经验入池',replay_sample:'回放采样',sac_batch_h2d:'训练批次上传',sac_critic:'价值网络更新',sac_actor:'残差策略更新',sac_target_and_loss_readback:'目标网络与损失回读',policy_snapshot:'发布权重快照',policy_install_cpu:'安装残差权重',queue_put:'采集端提交',queue_get:'学习端取批',sim_startup:'仿真启动',vla_startup:'推理启动',sac_startup:'学习器启动'};
+const phaseLabel=p=>`${esc(translation[p]||p)}<small class="dim mono">${esc(p)}</small>`;
+function costsView(r){
+ const costs=r.costs;
+ if(!costs.length)return '<article><h2>仿真、传输与训练的耗时分布</h2>'+empty('本轮没有同步诊断记录。选择「同步诊断」阶段，或在服务器按 HARDWARE.md 第三节生成 costs.csv。')+'</article>';
+ const group=(title,rows)=>{
+    const max=Math.max(0,...rows.map(d=>d.p95));
+    if(!rows.length)return '';
+    return `<article><h2>${title}</h2>${legend([[teal,'中位数'],['#bee0d9','延伸至 P95']])}${table(['阶段','次数','中位数 ms','P95 ms','相对时长','载荷合计 MiB'],rows.map(d=>[phaseLabel(d.phase),f(d.n,0),f(d.p50,3),f(d.p95,3),`<div class="bar"><i style="width:${100*d.p50/(max||1)}%"></i><i style="width:${100*(d.p95-d.p50)/(max||1)}%;background:#bee0d9"></i></div>`,d.bytes?f(d.bytes/1048576,3):'—']))}</article>`;
+ };
+ const counts=costs.filter(x=>['vla_forward','sim_physics_render','sac_critic','sac_actor','replay_sample','cpu_image_features','vla_rgb_h2d','sac_batch_h2d','ppo_gae','ppo_batch_h2d','ppo_forward_backward_step'].includes(x.phase)).flatMap(x=>(x.devices||[]).map(d=>[phaseLabel(x.phase),esc(d.device),f(d.n,0),f(d.p50,3),f(d.p95,3),f(d.items_s,1)]));
+ return `<div class="panel"><b>同步诊断只做归因</b><p>GPU 阶段末增加同步。每个事件的墙钟耗时包含提交、等待及可能的竞争。各线程和进程会重叠，不能相加为一次训练的耗时。载荷按程序张量计算，不代表总线上的实测字节。</p></div>`+
+ group('计算、传输与等待 · 按 P95 排序',costs.filter(x=>!x.phase.endsWith('_startup')))+
+ `<article><h2>相同阶段在不同设备上有多快？</h2>${table(['阶段','设备','次数','中位数 ms','P95 ms','样本 / 服务秒'],counts)}<p class="note">各阶段按处理样本总数除以累计服务时长。学习阶段以抽到的样本计，采集阶段以环境观测计。多卡联合事件保留组合标签。包含预热与重置时的小批次，比较时还需按原表 items 对齐。</p></article>`+
+ group('初始化 · 独立刻度',costs.filter(x=>x.phase.endsWith('_startup')));
+}
+function drawPairs(){
+ const key=$('pair').value, group=pairs[key];
+ if(!group){set('pairs',empty('等待正式的 rates-*.json 与 protocol.json。这里仅展示 8,192 条经验的 VLA 正式实验，排除同步诊断和筛选种子。'));return;}
+ const base=group[$('ref').value],entries=Object.entries(group);
+ const avg=arr=>arr.length?arr.reduce((a,b)=>a+b,0)/arr.length:null;
+ const summaries=entries.map(([tag,rates])=>{
+   const keys=Object.keys(rates).filter(k=>valid(base[k])&&+base[k]>0);
+   const gains=keys.map(k=>100*(rates[k]/base[k]-1)),mean=avg(gains);
+   const sd=gains.length>1?Math.sqrt(gains.reduce((a,v)=>a+(v-mean)**2,0)/(gains.length-1)):null;
+   return {tag,keys,gains,mean,sd,rate:avg(keys.map(k=>rates[k]))};
+ });
+ const max=Math.max(0,...summaries.map(d=>d.rate));
+ set('pairs',table(['方案','配对数','平均转移 / s','相对吞吐','平均增益','样本标准差 / 百分点'],summaries.map(d=>[esc(d.tag),d.keys.length,f(d.rate,2),bar(d.rate,max),`<b class="${d.mean<0?'warn':'good'}">${f(d.mean,2)}%</b>`,f(d.sd,2)]))+
+ '<p class="note">只比较与所选基线共有的种子。每个种子先计算 100 × (候选吞吐 / 基线吞吐 − 1)，再取均值。诊断轮和搜索筛选轮不进入此表。同一配置被多种算法选中时，可复用同一次验证。排名前需复核权重、监控方式和任务成功率。</p>'+
+ table(['方案','种子','增益 / %'],summaries.flatMap(d=>d.keys.map((k,i)=>[esc(d.tag),esc(k),f(d.gains[i],2)]))));
+}
+function changePair(){
+ const k=$('pair').value,keys=Object.keys(pairs[k]||{});
+ set('ref',options(keys));
+ if(keys.includes('fixed'))$('ref').value='fixed';
+ drawPairs();
+}
+function economics(){
+ const a=+$('old').value,b=+$('next').value,c=+$('over').value,n=+$('remain').value;
+ for(const [id,v,unit] of [['old',a,' 条/s'],['next',b,' 条/s'],['over',c,' s'],['remain',n,' 条']])$(id+'out').textContent=f(v,0)+unit;
+ const delta=1/a-1/b, gain=n*delta-c, edge=delta>0?c/delta:Infinity;
+ const end=Math.max(16384,n*1.2),u=end*delta-c,lo=Math.min(-c,u,0)-1,hi=Math.max(-c,u,0)+1;
+ const X=v=>65+408*v/end,Y=s=>166-139*(s-lo)/(hi-lo);
+ const cross=edge<=end?`<line x1="${X(edge)}" x2="${X(edge)}" y1="17" y2="168" stroke="${teal}" stroke-dasharray="3 3"/><circle cx="${X(edge)}" cy="${Y(0)}" r="4" fill="${teal}"/>`:'';
+ set('curve',`<svg viewBox="0 0 505 208" font-size="12" role="img" aria-label="切换后净节省秒数随剩余样本量变化">
+ <rect x="65" y="${Y(hi)}" width="408" height="${Y(0)-Y(hi)}" fill="#e2f4ef"/><rect x="65" y="${Y(0)}" width="408" height="${Y(lo)-Y(0)}" fill="#fff1e7"/>
+ <path d="M65 ${Y(0)} H473" stroke="${navy}"/><text x="60" y="${Y(0)+4}" text-anchor="end">0 s</text>
+ <path d="M65 ${Y(-c)} L473 ${Y(u)}" stroke="${navy}" stroke-width="2.4"/>${cross}
+ <circle cx="${X(n)}" cy="${Y(gain)}" r="5" stroke="white" stroke-width="1.5" fill="${gain>0?teal:rust}"/>
+ <text x="65" y="187">0</text><text x="270" y="187" text-anchor="middle">剩余交互量 / 条</text><text x="473" y="187" text-anchor="end">${f(end,0)}</text>
+ <text x="65" y="16">净节省 = 剩余条数 × (1 / 原吞吐 − 1 / 新吞吐) − 切换时间</text></svg>`);
+ set('verdict',`<b class="${gain>0?'good':'warn'}">${gain>0?'可节省 '+f(gain,2)+' 秒':gain<0?'额外耗时 '+f(-gain,2)+' 秒':'两种方案等时'}</b><p>${delta>0?'剩余交互量超过约 '+f(edge,1)+' 条，才有净时间收益。':'新吞吐未提高，切换不会缩短作业。'}</p><p class="note">绿区表示节省时间，橙区表示增加时间。假设两种布局在剩余训练中维持稳定吞吐，任务质量相同。</p>`);
+}
+const controls=[
+ ['simMs','单卡仿真 · ms / 条',.1,5,.1],['infMs','单卡推理 · ms / 条',.1,5,.1],
+ ['sampleMs','CPU 回放采样 · ms / 批',.1,10,.1],['learnMs','单卡更新 · ms / 批',.1,15,.1],
+ ['cores','可持续使用的逻辑核数',.5,32,.5],['cpuMs','CPU 总需求 · 核毫秒 / 条',.1,12,.1],
+ ['gb','共享传输预算 · GB/s',.05,8,.05]];
+const scenarios={infer:[.5,1.5,.5,2,8,3,2],cpu:[.5,1.5,.5,2,1,3,2],bus:[.5,1.5,.5,2,8,3,.1],learn:[.5,1.5,.4,5.2,8,3,2],sample:[.5,1.5,5.2,.4,8,3,2]};
+function bounds(){
+ const [s,g,r,l,c,u,bw]=controls.map(([id])=>{const v=+$(id).value;$(id+'Label').textContent=f(v,id==='gb'?2:1);return v;});
+ const traffic=49152*(1+ +$('boundtype').value)+35648/4;
+ const resources=['仿真','推理','采样与更新','CPU 总预算','共享传输'];
+ const labels=['211 双卡仿真','121 双卡推理','112 双卡学习'];
+ let rows=labels.map((label,i)=>{
+    const caps=[1000*(i===0?1.6:1)/s,1000*(i===1?1.5:1)/g,4000/(r+l/(i===2?1.25:1)),1000*c/u,1e9*bw/traffic];
+    const rate=Math.min(...caps),limit=resources.filter((_,j)=>Math.abs(caps[j]-rate)<1e-6).join('、');
+    return {label,caps,rate,limit};
+ });
+ const best=Math.max(...rows.map(a=>a.rate)),leaders=rows.filter(a=>Math.abs(a.rate-best)<1e-6);
+ set('ceilings',rows.map(a=>`<p style="margin:17px 0 5px"><b>${a.label}</b>　<span class="dim">受 ${a.limit} 限制</span></p><div style="display:grid;grid-template-columns:1fr 80px;gap:8px;align-items:center">${bar(a.rate,best,leaders.includes(a)?teal:blue)}<b style="text-align:right">${f(a.rate)}</b></div>`).join(''));
+ const conclusion=leaders.length===3?'三个布局的吞吐上界相同。':leaders.map(x=>x.label).join('、')+' 的吞吐上界最高。';
+ const tip=best===1000*c/u?'CPU 已经限制吞吐。把可用核数翻倍，观察限制是否转到推理或学习。':best===1e9*bw/traffic?'有效传输预算已经用满。切换上传格式后，再看哪种布局开始占优。':r>l?'回放采样在学习线程内串行执行。对比「学习慢」与「回放慢」，两者单卡迭代均为 5.6 ms。':'减小 CPU 核数或传输预算，观察卡数分配从何时开始不再影响吞吐。';
+ set('bottleneck',`<div class="panel"><b>${conclusion}</b><p>${tip}</p></div><p class="note">这些时间和带宽是手动设置的示例，未根据 RTX 6000D 标定。这里只计算稳态容量，无法预测具体作业的完成时间。</p>`);
+ set('allbounds',table(['布局',...resources,'闭环上界'],rows.map(a=>[a.label,...a.caps.map(v=>v===a.rate?`<b class="warn">${f(v)}</b>`:f(v)),`<b>${f(a.rate)}</b>`]))+'<p class="note">橙色为该行最小容量。每列单位均为转移 / 秒。</p>');
+}
+function chooseScene(scene){
+ controls.forEach(([id],i)=>$(id).value=scenarios[scene][i]);
+ $('boundtype').value=4;
+ for(const button of document.querySelectorAll('[data-scene]'))button.classList.toggle('active',button.dataset.scene===scene);
+ bounds();
+}
+function customBound(){
+ for(const button of document.querySelectorAll('[data-scene]'))button.classList.remove('active');
+ bounds();
+}
+set('knobs',controls.map(([id,label,min,max,step])=>`<label for="${id}">${label}<output id="${id}Label"></output></label><input id="${id}" type="range" min="${min}" max="${max}" step="${step}">`).join(''));
+for(const [id] of controls)$(id).oninput=customBound;
+$('boundtype').onchange=customBound;
+for(const button of document.querySelectorAll('[data-scene]'))button.onclick=()=>chooseScene(button.dataset.scene);
+chooseScene('infer');
+function drawChecks(){
+ const states={sampled_within_limit:'已采样点满足余量',below_reserve_review:'低于预留，待复核',incomplete_review:'覆盖不足，待复核',failed_review_log:'进程失败，查日志'};
+ const checks=data.preflight||[];
+ if(!checks.length)return;
+ const rows=checks.flatMap(r=>r.cards.map(c=>{
+    const i=devices.find(d=>d.uuid===c.uuid)?.logical;
+    const label=i===undefined?esc(String(c.uuid).slice(-10)):'GPU '+esc(i);
+    const failed=valid(c.min_free_mib)&&valid(r.reserve)&&c.min_free_mib<r.reserve;
+    return [esc(r.algorithm||'未标注')+' / '+esc(r.tag),label,'<b class="'+(failed?'warn':'')+'">'+f(c.min_free_mib,0)+'</b>',f(r.reserve,0),f(c.app_samples,0)+' / '+f(c.samples,0),f(c.max_gap_s,2),esc(states[r.status]||r.status)];
+ }));
+ set('preflight','<article><h2>候选布局的显存预检</h2>'+table(['候选','设备','最小余量 MiB','预留 MiB','窗口内 / 全部样本','最大间隔 s','状态'],rows)+'<p class="note">预检余量采用进程全窗口，包括启动和退出。状态按整次试跑给出，不能排除短时峰值。正式搜索只使用已复核的统一排除清单。</p></article>');
+}
+function updateRun(){
+ const r=runs[+$('trial').value];
+ if(!r){
+   for(const [id,h,txt] of [['timeline','采集、回放与训练时间线','同步诊断生成分设备的时间线与交接箭头。普通记录只展示主机阶段。PPO 展示逐轮屏障，SAC 展示回放与更新欠额。'],['resources','整卡显存、进程分配器与 CPU 瓶颈','每张卡显示采样峰值、利用率和功率，分别绘制最忙线程、占用核数和 cgroup 限流。'],['cost','各阶段耗时及每卡处理速度','同步诊断记录仿真、渲染、进程通信、图像上传、推理、回放、学习和策略发布的中位数与 P95。']]){
+     set(id==='resources'?'pressure':id,`<article><h2>${h}</h2><p>${txt}</p>${empty('等待服务器采集。按 HARDWARE.md 运行后，执行 <code>python build_dashboard.py runs</code> 并打开 runs/dashboard.html。')}</article>`);
+   }
+   set('observed',empty('尚无实测的策略同步或 CPU 线程切换样本。下方可以先演算切换条件。'));return;
+ }
+ const s=r.summary;
+ set('badge',diag(s)?'<span class="chip gold">同步诊断</span>':'<span class="chip">应用计时</span>');
+ set('pressure',resources(r));set('timeline',pipeline(r));set('cost',costsView(r));
+ const event=k=>r.costs.find(x=>x.phase===k)?.p95;
+ if(r.schedule_svg){
+   const uri='data:image/svg+xml;base64,'+r.schedule_svg;
+   $('timeline').insertAdjacentHTML('afterbegin','<article><div class="top"><h2>设备与模块 · 数据交接</h2><a download="schedule.svg" href="'+uri+'">保存 SVG</a></div><div class="scroll"><img style="width:100%;min-width:1050px" alt="训练设备和数据流时间线" src="'+uri+'"></div><p class="note">右列按同一泳道的区间并集计算。需要其他时间段时，用 schedule_plot.py --run 指定运行目录，再加 --cycles 首周期 末周期。</p></article>');
+ }
+ set('observed',`<article><h2>当前运行的开销</h2>${cards([['进程总时长 / s',f(s.process_s,2)],['应用窗口 / s',f(s.seconds,2)],['外层差额 / s',f(valid(s.process_s)&&valid(s.seconds)?s.process_s-s.seconds:null,2)],['快照 P95 / ms',f(event(kind(r)==='ppo'?'ppo_snapshot_d2h':'policy_snapshot'),3)],['安装 P95 / ms',f(event(kind(r)==='ppo'?'ppo_install_cpu':'policy_install_cpu'),3)]])}<p class="note">快照与安装延迟只在同步诊断中可见。下方滑块独立于本次运行。</p></article>`);
+ set('switchlines',trend('CPU 线程上下文切换（次 / s）',r.series,[['vol_s',teal,'主动切换'],['invol_s',rust,'非主动切换']],'次 / s'));
+}
+function changeStage(){
+ set('trial',runs.map((r,i)=>r.stage===$('stage').value?`<option value="${i}">${esc(r.summary.tag)}　·　${esc(r.summary.layout)} / ${esc(r.summary.image_transfer)}</option>`:'').join(''));
+ updateRun();
+}
+function activate(k){
+ for(const section of document.querySelectorAll('section'))section.classList.toggle('active',section.id===k);
+ for(const b of $('tabs').querySelectorAll('button')){
+   b.classList.toggle('active',b.dataset.key===k);b.setAttribute('aria-pressed',b.dataset.key===k);
+ }
+ $('runbar').hidden=!runs.length||['flow','limits','links','compare'].includes(k);
+ const branch=$('stage').value.startsWith('ppo_')?'ppo_diagnostic':'diagnostic';
+ if(k==='cost'&&runs.some(r=>r.stage===branch)&&!runs[+$('trial').value]?.costs.length){
+   $('stage').value=branch;changeStage();
+ }
+}
+set('tabs',Object.entries(modes).map(([k,t])=>`<button data-key="${k}">${t}</button>`).join(''));
+for(const b of $('tabs').querySelectorAll('button'))b.onclick=()=>activate(b.dataset.key);
+set('status',runs.length||links.length?`${runs.length} 次运行　·　${links.filter(r=>valid(r.median_us)).length} 组有效链路测量`:'设计预览　·　等待服务器实测');
+set('stage',options([...new Set(runs.map(r=>r.stage))],stageNames));
+set('pair',options(Object.keys(pairs),stageNames));
+$('stage').onchange=changeStage;$('trial').onchange=updateRun;
+$('pair').onchange=changePair;$('ref').onchange=drawPairs;
+for(const id of ['envs','layout','dtype'])$(id).onchange=drawFlow;
+for(const id of ['payload','linkmetric'])$(id).onchange=drawLinks;
+for(const id of ['old','next','over','remain'])$(id).oninput=economics;
+drawFlow();drawLinks();drawChecks();economics();changeStage();changePair();strategyLinks();activate('strategy');
+</script>
+</body></html>

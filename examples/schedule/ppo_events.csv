@@ -1,0 +1,15 @@
+id,device,module,start_ms,end_ms,label,cycle,group,version,bytes,kind
+sim0,GPU 0,物理仿真与渲染,0,4,本轮最后一组,31,1,0,0,sim
+obs,GPU 0,观测回传,4,5.5,D2H,31,1,0,393216,transfer
+cpu,CPU,图像预处理,6,8,池化,31,1,0,0,cpu
+rgb,GPU 1,推理输入,8.5,10.5,H2D,31,1,0,393216,transfer
+act,GPU 1,SmolVLA,11,15,基础策略,31,1,0,0,infer
+out,GPU 1,动作回传,15,16,D2H,31,1,0,256,transfer
+gae,CPU,轨迹处理,16.5,19.5,GAE,31,-1,0,0,cpu
+mb,CPU,轨迹处理,20,21,取批,31,-1,0,0,replay
+up,GPU 2,训练批次上传,21.5,23,H2D,31,-1,0,19456,transfer
+learn,GPU 2+3,双卡学习,23.5,35,本轮多次联合更新,31,-1,0,0,learn
+copy,GPU 2,策略快照,35.5,37.5,发布,31,-1,1,0,sync
+install,CPU,策略安装,38,40,安装,31,-1,1,0,sync
+next,CPU,残差决策,40.5,42,v1,32,-1,1,0,cpu
+sim1,GPU 0,物理仿真与渲染,42.5,47,下一轮开始,32,0,1,0,sim
