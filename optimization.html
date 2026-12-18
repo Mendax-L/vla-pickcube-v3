@@ -371,7 +371,7 @@ function validation(s){
       const ref=$('ref').value,pairs=paired(keys,records,ref),title=studyTitle(s)+' · '+(dynamic?'第四层 · '+label(scenario):'第三层 · '+s.stage);
       const details=[];
       for(const p of pairs)for(const {seed,row,a,gain} of p.matched){
-        details.push([esc(label(p.key)),seed,esc(row.tag),esc(a.tag),f(row.rate),f(a.rate),pct(gain),f(row.free_mib,0),f(row.cpu_cores),f(row.link_s,3)]);
+        details.push([esc(label(p.key)),seed,esc(s.sources?.[row.tag]||row.tag),esc(s.sources?.[a.tag]||a.tag),f(row.rate),f(a.rate),pct(gain),f(row.free_mib,0),f(row.cpu_cores),f(row.link_s,3)]);
       }
       let report=chart('gain','满足约束后，入选方案能否在独立种子上提速？',comparePlot(title,pairs,ref),
         '按相同种子、转移数与更新数匹配，两侧均需通过约束。每对计算 100 × (候选吞吐 / 基线吞吐 − 1)，随后取算术平均。各行可用的种子集合可能不同。')+
@@ -532,6 +532,7 @@ function activate(key){
     const s=matches[Number($('study').value)],c=s.config||{};
     $('constraints').textContent=[
       s.complete===false?'阶段未完成，仅用于检查':'',
+      Object.keys(s.sources||{}).length?'跨层引用 '+Object.keys(s.sources).length+' 次，物理来源见 reuse.csv':'',
       num(c.reserve_mib)?'显存预留 ≥ '+c.reserve_mib+' MiB':'',
       num(c.cpu_cores)?'CPU ≤ '+c.cpu_cores+' 核':'',
       num(c.link_budget_s)?'链路估计 ≤ '+f(c.link_budget_s,4)+' s':''

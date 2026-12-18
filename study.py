@@ -108,7 +108,7 @@ def paired(rates,ref):
     return result
 
 
-def main():
+def main(argv=None, *, campaign=None):
     p=argparse.ArgumentParser()
     p.add_argument('stage',choices=['rollout','closed','placement','tune','io','topology'])
     p.add_argument('out',type=Path)
@@ -134,7 +134,7 @@ def main():
     p.add_argument('--max-groups',choices=[2,4],type=int,default=2)
     p.add_argument('--seed',type=int,default=42,help='tuning seed, not a validation seed')
     p.add_argument('--plan',action='store_true')
-    a=p.parse_args()
+    a=p.parse_args(argv)
     if a.stage=='rollout':
         if a.algorithm:
             p.error('rollout is a shared inference-only control, omit --algorithm')
@@ -209,8 +209,15 @@ def main():
         print(f'{len(grid)} candidates' if tuning else design)
         return
     root=a.out
-    root.mkdir(parents=True,exist_ok=False)
-    (root/'protocol.json').write_text(json.dumps(vars(a),default=str,indent=2))
+    protocol=json.loads(json.dumps(vars(a),default=str))
+    if campaign is not None:
+        # Only the coordinated static protocol can consume held-out matrix rows.
+        if tuning:
+            protocol['matrix_source']=campaign.matrix.name
+        campaign.prepare(root,protocol)
+    else:
+        root.mkdir(parents=True,exist_ok=False)
+        (root/'protocol.json').write_text(json.dumps(protocol,indent=2))
     if a.exclude:
         (root/'excluded.json').write_text(json.dumps(sorted(banned)))
     table=root/'measurements.csv'
@@ -219,6 +226,10 @@ def main():
         layout,k,envs,limit,pipe=spec[:5]
         dtype,order=spec[5:] or (a.image_transfer,a.gpu_order)
         run=root/tag
+        if campaign is not None:
+            previous=campaign.cached(root,tag,spec,seed)
+            if previous is not None:
+                return previous
         script='train_ppo.py' if ppo else 'train.py'
         cmd=[sys.executable,str(Path(__file__).with_name(script)),str(run),
              '--mode',a.mode,'--seed',str(seed),'--layout',layout,'--groups',str(k),
@@ -280,15 +291,25 @@ def main():
             design[method]=full(max(history,key=history.get))
             (root/(method+'.json')).write_text(json.dumps(list(history.items()),indent=2))
     (root/'selected.json').write_text(json.dumps(design,indent=2))
+    if campaign is not None and tuning:
+        # Finish every search before the first held-out launch. The coordinator
+        # returns real matrix rates; no duplicate runs or actors are created.
+        campaign.lock_and_verify(design)
     rates={key:[] for key in design}
     for seed in range(101,101+a.repeats):
         order=list(design)
+        if campaign is not None and not tuning:
+            order.extend(campaign.extra_points(seed))
         random.Random(seed).shuffle(order)
         same={}
         for key in order:
+            if isinstance(key,tuple):
+                campaign.verify_extra(key,seed)
+                continue
             spec=design[key]
             if spec not in same:
-                same[spec]=trial(spec,seed,f'{key}-{seed}')
+                same[spec]=(campaign.matrix_rate(spec,seed) if campaign is not None and tuning
+                            else trial(spec,seed,f'{key}-{seed}'))
             rates[key].append(same[spec])
         (root/f'rates-{seed}.json').write_text(json.dumps({k:v[-1] for k,v in rates.items()}))
     comparison={'overall':paired(rates,next(iter(rates)))}

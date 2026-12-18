@@ -1,19 +1,25 @@
-# 四卡 VLA 训练调度实验室 · v4
+# 四卡 VLA 训练调度实验室 · v4.1
 
-研究目标是在同样的任务、学习工作量和硬件预算下，选择 GPU 分工，并判断训练途中切换辅助卡能否节省时间。先看 [八页报告](report.pdf)、[可编辑 Word](report.docx) 和 [优化看板](optimization.html)。看板初始只展示机制，读入服务器结果后显示测量值。
+研究目标是在同样的任务、学习工作量和硬件预算下，选择 GPU 分工，并判断训练途中切换辅助卡能否节省时间。先看 [十二页报告](report.pdf)、[可编辑 Word](report.docx) 和 [优化看板](optimization.html)。看板初始只展示机制，读入服务器结果后显示测量值。
 
 | 层次 | 要回答的问题 | 入口 |
 |---|---|---|
 | 1 | 把一批拆成两组，再重叠仿真与推理，各需要付出多少代价？ | [时间线](TIMELINE.md) · [硬件诊断](HARDWARE.md) |
-| 2 | 三种分卡与三种时序组成九个点，只测四点能否选到合适方案？ | study.py placement、tune · [策略语义](POLICY.md) |
-| 3 | 显存、CPU 和链路有上限时，哪个搜索器更快找到可行方案？耗时、能耗和上传量怎样权衡？ | [约束贝叶斯优化与 NSGA-II](SEARCH.md) · opt_study.py search |
-| 4 | 看到瓶颈变化后，切换 GPU 2 的活动角色是否值得？ | [滚动时域调度](ROLLING.md) · opt_study.py rolling |
+| 2 | 三种分卡与三种时序组成九个点，只测四点能否选到合适方案？ | fast_study.py static · [策略语义](POLICY.md) |
+| 3 | 显存、CPU 和链路有上限时，哪个搜索器更快找到可行方案？耗时、能耗和上传量怎样权衡？ | [约束贝叶斯优化与 NSGA-II](SEARCH.md) · fast_study.py static |
+| 4 | 看到瓶颈变化后，切换 GPU 2 的活动角色是否值得？ | [滚动时域调度](ROLLING.md) · fast_study.py rolling |
 
 [从这里开始](START_HERE.md) · [服务器 Agent 手册](agent.md) · [数据与仿真](DATA_CONTRACT.md) · [单文件回传](RESULTS.md) · [复现核验](REPRODUCE.md)
 
 任务采用 ManiSkill PickCube-v1、Panda、LeRobot SmolVLA。完整包随附原始示范，轻量包须使用同一份压缩文件。冻结基础模型，分别支持残差 PPO 和 SAC。按实际样本复用规则选择负载，两个分支独立统计。服务器训练结束后，只回传 **results.txt**。读取旧版 TXT 和复用已有实验的边界见 RESULTS.md。
 
-[硬件看板](hardware.html) 由 `python build_dashboard.py runs` 填入诊断与前两层数据。[优化看板](optimization.html) 由 `python opt_study.py view` 填入后两层数据。两份结果都在 runs 下，均可离线打开。回传后也能按 TXT 重建。当前报告只有历史虚拟实验的定量结果，新增四卡比较待服务器完成。
+[硬件看板](hardware.html) 由 `python build_dashboard.py runs` 填入诊断与前两层数据。[优化看板](optimization.html) 由 `python fast_study.py view` 填入后两层数据。两份结果都在 runs 下，均可离线打开。回传后也能按 TXT 重建。当前报告只有历史虚拟实验的定量结果，新增四卡比较待服务器完成。
+
+## 节省机时和查看时间线
+
+新批次按 [FAST.md](FAST.md) 合并第一至第三层相同配置的实际启动，原有训练工作量、查询预算、场景与种子数不变。所有训练计时结束后，可用 fast_study.py evaluate --workers 4 并行评估独立策略。已有 v4 数据不要重跑。接收端从 results.txt 中恢复 reuse.csv，沿物理来源追溯共享记录。
+
+[报告第 4 页](report.pdf#page=4) 的图 3、图 4 可放大查看原始 [PPO 时间线](examples/schedule/ppo_example.svg) 和 [SAC 时间线](examples/schedule/example.svg)。两张是同一绘图工具生成的示例。图 7、图 8 来自已归档的虚拟实验。
 
 ## 辅助教学材料
 

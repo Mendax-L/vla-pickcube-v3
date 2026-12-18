@@ -26,6 +26,7 @@ from txt_traces import pack_trace, unpack_trace
 from txt_eval import collect_evals, _wilson
 from txt_figures import write_figures
 import opt_contract as opt
+import shared_records as shared
 
 MAGIC='VLA-RESULTS/2'
 LEGACY='VLA-RESULTS/1'
@@ -48,7 +49,7 @@ COLUMNS={
     'LINK':'direction src dst host_memory payload bytes median_us p95_us GB_s'.split()
 }
 PROTOCOL=('stage mode algorithm grid layout envs limit diagnose image_transfer gpu_order compare_order '
-          'no_host_monitor steps warmup repeats budget max_groups seed rollout_size epochs').split()
+          'no_host_monitor steps warmup repeats budget max_groups seed rollout_size epochs matrix_source').split()
 MANIFEST={
     'environment':'gpu_model gpu_count cpu_quota memory_gib versions project_commit_or_hash',
     'dataset':'source subset verified_sha256 actual_train actual_val train_transitions val_transitions split_csv_sha256',
@@ -347,6 +348,11 @@ def checked_pairs(root,records,plans,bad,notes):
         if stage.endswith('cpu_pair'):
             continue
         spec=plans[stage].get('selected',{})
+        matrix=shared.matrix_for(stage,plans)
+        if stage.endswith('tune') and any(records[i]['stage']==stage
+                and records[i]['tag'].startswith('screen-') for i in bad):
+            notes.append(stage+' excluded screening trial invalidates selection')
+            continue
         for arm,values in arms.items():
             _safeid(arm)
             for seed,v in values.items():
@@ -355,6 +361,10 @@ def checked_pairs(root,records,plans,bad,notes):
                     continue
                 candidates=[arm]+[k for k,x in spec.items() if arm in spec and x==spec[arm] and k!=arm]
                 rid=next((index[stage,k+'-'+seed] for k in candidates if (stage,k+'-'+seed) in index),None)
+                if matrix:
+                    matches=[i for (st,_),i in index.items() if st==matrix and records[i]['seed']==int(seed)
+                             and matches_arm(records[i],plans[stage],arm)]
+                    rid=matches[0] if len(matches)==1 else None
                 row=records[rid] if rid is not None else None
                 if (not row or not matches_arm(row,plans[stage],arm) or row['diagnose']
                         or row['seed']!=int(seed) or row['transitions']!=8192
@@ -459,6 +469,8 @@ def gather(root):
         detail=bool(row['diagnose']) or row['seed']==101 and not tag.startswith('screen-')
         details[i]=encode_trial(root,run,i,uid,detail,notes)
     required_new=set()
+    for i in bad:
+        excluded.add((records[i]['stage'],records[i]['tag']))
     for study in studies:
         stage=study['stage']
         if not study['complete']:
@@ -468,15 +480,17 @@ def gather(root):
                 if method not in study['selected']:
                     notes.append(stage+' no feasible winner '+method)
         failed=violated=0
-        tainted=any(r['mode']=='screen' and (stage,r['tag']) in excluded for r in study['trials'])
+        def rejected(r):
+            return ((stage,r['tag']) in excluded or tuple(shared.source(study,r).split('/')) in excluded)
+        tainted=any(r['mode']=='screen' and rejected(r) for r in study['trials'])
         for row in study['trials']:
             key=(stage,row['tag'])
             observed.add(key)
-            if key in excluded:
+            if rejected(row):
                 notes.append(stage+'/'+row['tag']+' manual exclusion')
                 if row['mode']=='screen':
                     notes.append(stage+' excluded screen affects selection, repeat study')
-            if row['mode']=='verify' and (key in excluded or tainted):
+            if row['mode']=='verify' and (rejected(row) or tainted):
                 row.update(ok=False,feasible=False,reason='excluded_screen' if tainted else 'excluded')
                 row.pop('decisions',None)
             if not row['ok']:
@@ -484,7 +498,7 @@ def gather(root):
             elif not row['feasible']:
                 violated+=row['mode']=='verify'
             elif row['mode']=='verify':
-                required_new.add(key)
+                required_new.add(tuple(shared.source(study,row).split('/')))
         if failed or violated:
             notes.append(f'{stage} invalid trials {failed}, confirmation violations {violated}')
     if excluded-observed:
@@ -515,7 +529,7 @@ def gather(root):
         elif not cfg.get('checkpoint') or checkpoints and cfg.get('checkpoint') not in checkpoints:
             ev['valid']=False
             notes.append('test/'+ev['tag']+' unverified base checkpoint')
-    required={stage+'/'+records[i]['tag'] for stage in ('tune','ppo_tune')
+    required={records[i]['stage']+'/'+records[i]['tag'] for stage in ('tune','ppo_tune')
               for ids in pairs.get(stage,{}).values() for i in ids}
     required.update(stage+'/'+tag for stage,tag in required_new)
     tested={ev['source'] for ev in evaluations if ev['split']=='test' and ev['valid']}
@@ -557,7 +571,10 @@ def serialize(data):
     add('FIELDS',COLUMNS)
     add('OPT_FIELDS',opt.SCHEMA)
     for study in studies:
-        add('STUDY',opt.pack(study))
+        block=opt.pack(study)
+        if study.get('sources'):
+            block[0]['sources']=study['sources']
+        add('STUDY',block)
     for i,row in enumerate(r):
         add('RUN',[i,*packed('RUN',row)])
     add('PAIR',data['pairs'])
@@ -662,6 +679,7 @@ def load(path):
                 or not math.isclose(e['rate'],e['wins']/n)
                 or not all(math.isclose(x,y) for x,y in zip(_wilson(e['wins'],n),(e['lo'],e['hi'])))):
             raise ValueError('Invalid independent evaluation counts or Wilson interval')
+    shared.check_sources(studies,data['records'],data['plans'],data['invalid'])
     for stage,arms in data['pairs'].items():
         for arm,ids in arms.items():
             _safeid(arm)
@@ -675,7 +693,9 @@ def load(path):
                     expected,_,name=arm.partition('-')
                     if expected not in (stage[:-4]+'small',stage[:-4]+'full'):
                         raise ValueError('Invalid CPU comparison arm')
-                proto=data['plans'][r['stage']]
+                matrix=shared.matrix_for(expected,data['plans'])
+                proto=data['plans'][expected]
+                expected=matrix or expected
                 alg='base' if expected=='rollout' else 'ppo' if expected.startswith('ppo_') else 'sac'
                 if (r['stage']!=expected or r['diagnose'] or r['mode']!='vla' or r['transitions']!=8192
                         or r['algorithm']!=alg or r['updates']!={'base':0,'sac':1792,'ppo':512}[alg]
@@ -858,6 +878,7 @@ def rebuild(data,destination):
     (dest/'dashboard.html').write_text(dashboard,encoding='utf-8')
     figures=write_figures(dest,paired,data['evaluations'])
     opt.write_outputs(dest,data['studies'])
+    shared.annotate(dest,data)
     report=material(data,paired,windows,figures)
     if data['studies']:
         report=report.replace('共收到','前两层及原版对照共收到',1)

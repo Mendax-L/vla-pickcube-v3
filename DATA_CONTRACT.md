@@ -1,4 +1,4 @@
-# VLA 调度实验数据与结果接口 v4.0
+# VLA 调度实验数据与结果接口 v4.1
 
 本协议确定单机四张 RTX 6000D 的正式实验。以仓库 vla-rl/ 为当前目录。训练数据、检查点和测试结果均在服务器生成或读取。已有的离散事件仿真和早期 CPU 原型测试是方法验证，不能当作本协议的实测。
 
@@ -140,7 +140,7 @@ python results_txt.py check results.txt
 
 唯一回传文件为项目根目录的 **results.txt**。这是一个带 SHA-256 校验的 UTF-8 文本。它保留每个训练种子的计量结果、验证映射和诊断窗口。缺测和失败保留告警。接收端使用 `python results_txt.py rebuild results.txt --out recovered` 重建表格、图和附录，详见 [RESULTS.md](RESULTS.md)。服务器保留原始记录。旧版 export_results.py 仅供服务器内部另行归档。
 
-## 8. 硬件数据与图表接口 v4.0
+## 8. 硬件数据与图表接口 v4.1
 
 硬件对照沿用前 7 节的任务、模型和交付规则。以下相对路径都从 runs 开始。正式运行的完整主键是阶段目录和 tag。跨配置比较用相同 seed，跨监控流按 UTC 时间与 GPU UUID 对齐。不得按 CSV 行号匹配。实验命令和异常处理见 [HARDWARE.md](HARDWARE.md)。
 
@@ -183,6 +183,8 @@ python results_txt.py check results.txt
 
 ## 10. 第三、四层实验记录
 
+新批次按 [FAST.md](FAST.md) 组织。静态阶段另有 runs/static-分支.json 私有批次指纹和 opt_分支/locked.json 锁定清单。若 study.json 的 sources 中存在该标签，其实际 actor、原始记录、功率和窗口须从引用阶段查找，tune 与 matrix 的 GPU 监控在阶段根目录。第二层复测也直接引用矩阵的同种子记录。
+
 两个新阶段沿用第 1–5 节的数据、模型、任务和独立评测种子。无需另选数据集。每个阶段的配置先在 manifest 登记，写明阈值、CPU 核数依据、卡序选择和变更。hardware.runtime_role_migration 在仅固定角色时填 false，启用第四层时填 "resident_helper"。保留上次实验编号、代码版本与差异，不能混用互不兼容的测量。
 
 | 相对 runs 的路径 | 生产者与用途 |
@@ -195,4 +197,4 @@ python results_txt.py check results.txt
 | 阶段/标签/ | config.json、summary.json、timeline.csv、CPU 采样、actor.pt，PPO 有 rounds.csv，SAC 有 trace.csv，第四层另有 decisions.csv |
 | test/阶段-标签/ | 每个合格的唯一复测权重一份独立评估，冻结基线放在 test/base |
 
-仪表板使用 `python opt_study.py view`。原始数据缺失时不得倒推全程事件。字段、计量与回传见 [RESULTS.md](RESULTS.md)，算法和窗口条件见 [SEARCH.md](SEARCH.md) 与 [ROLLING.md](ROLLING.md)。
+仪表板使用 `python fast_study.py view`。原始数据缺失时不得倒推全程事件。字段、计量与回传见 [RESULTS.md](RESULTS.md)，算法和窗口条件见 [SEARCH.md](SEARCH.md) 与 [ROLLING.md](ROLLING.md)。

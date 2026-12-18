@@ -2,7 +2,7 @@
 
 从服务器取回 **一个原始 TXT 附件**。服务器 Agent 按 [agent.md 第 5 节](agent.md) 完成导出。以后把这份附件发给接收端 Agent，就能凭相同的项目代码重建实验表、图表和数据附录。
 
-## v4 导出与旧项目升级
+## v4.1 导出与旧项目升级
 
 v4 包含新版训练入口。解压到新目录，保留旧项目、原始日志、代码差异和训练环境。只导出旧数据时，可在新项目下用 `python results_txt.py export --runs /原项目/vla-rl/runs --out results.txt`。脚本从 runs 的同级 data/lerobot 读取 split.csv。旧版 v1 文本仍可直接校验和重建。新文件一律使用 v2。
 
@@ -74,7 +74,7 @@ python results_txt.py rebuild results.txt --out recovered
 
 ## 第三、四层的内容与校验
 
-`INFO.runs` 只数 RUN。另有 `studies`、`optimization_trials` 和 `rolling_windows`，分别为新增阶段数、阶段内唯一运行总数和保留的决策行数。不要把查询次数当成真实启动次数。同一输入的共享测量可能被多个查询或多个复测方法引用。
+`INFO.runs` 只数 RUN。另有 `studies`、`optimization_trials` 和 `rolling_windows`，分别为新增阶段数、阶段内逻辑试验总数和保留的决策行数。不要把查询次数当成真实启动次数。同一输入的共享测量可能被多个查询或多个复测方法引用。
 
 每行 STUDY 的值为 `[head, rows, windows]`。按 OPT_FIELDS 的 OPT、CARD、WINDOW 列名严格对齐。JSON 中的 null 保持缺测。逻辑布局与卡序是字符串，必须保留前导零。
 
@@ -92,3 +92,9 @@ python results_txt.py rebuild results.txt --out recovered
 `charged_gpu_s` 表示把复用点也按原运行时间计费时的四卡秒，实际耗费按唯一启动去重。`same_trials` 是一对方法引用同一复测运行的种子数。`saved_s` 为基线秒数减候选秒数，`energy_saved_pct` 与 `upload_saved_pct` 分别为相对基线节省的百分数，正值表示节省。上传量按图像形状核算，链路秒数由校准估算，整卡功率由采样积分。三者不可当作硬件总线计数器。
 
 新阶段回传全部决策行和四卡摘要，原始逐秒监控、每个算子的全程事件和详细日志留在服务器。看板中角色条带按窗口标注，不代表 CUDA 内核占用。
+
+## v4.1 的跨层引用
+
+文本仍用 VLA-RESULTS/2。读取共享批次请使用 v4.1 的接收脚本。PLAN.matrix_source 只允许 tune 指向 matrix，或 ppo_tune 指向 ppo_matrix。PAIR 可以直接引用矩阵的 RUN 编号。接收端核对选择配置和原分支的 101–103，第四个矩阵种子 104 不进入筛选验证。
+
+STUDY 的 head.sources 为可选映射，从第三层逻辑 tag 指向真实的 阶段/tag。同一分支只允许从 tune 的 42 读取筛选观测、从 matrix 读取验证观测。没有该映射时，真实路径仍由 STUDY 自身的 stage 和 tag 确定。汇总记录、能耗、耗时和约束依然随 STUDY 保留。EVAL.source 指向实际 actor 所属的物理来源。回传后检查 reuse.csv 和 optimization-results.md 的去重卡秒。INFO.runs 和 INFO.optimization_trials 不能直接相加当作真实启动次数。独立测试仍然按一份权重一套完整 100 回合处理。

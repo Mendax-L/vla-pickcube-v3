@@ -4,6 +4,8 @@
 
 ## 直接看图
 
+报告第 4 页图 3 和图 4 使用以下两张时间线。SVG 可放大查看箭头和毫秒刻度。服务器回传后按实际分支、窗口、布局和种子更新图注与正文，原始示意图保留在 examples 目录。
+
 - [异步 SAC 示例](examples/schedule/example.svg) 在本次采集过程中，双卡学习器仍能使用之前采到的经验。
 - [同步 PPO 示例](examples/schedule/ppo_example.svg) 按版本观察本轮最后一组仿真、GAE、更新、权重传输和下一轮的起点。
 
@@ -82,6 +84,6 @@ python schedule_plot.py --events examples/schedule/ppo_events.csv --flows exampl
 
 ## 在线调度的两种时间尺度
 
-`python opt_study.py view` 从各阶段 study.json 生成 runs/optimization.html 和合并 decisions.csv。选择第四层、场景、策略与种子，横轴为应用起点后的秒数，四条设备轨道按每窗的实际角色着色。查看辅助卡变化、决策与切换标记、预测和实测时间，再保存 SVG。收到 results.txt 后可在 recovered/optimization.html 重画相同窗口。
+`python fast_study.py view` 从各阶段 study.json 生成 runs/optimization.html 和合并 decisions.csv。选择第四层、场景、策略与种子，横轴为应用起点后的秒数，四条设备轨道按每窗的实际角色着色。查看辅助卡变化、决策与切换标记、预测和实测时间，再保存 SVG。收到 results.txt 后可在 recovered/optimization.html 重画相同窗口。
 
 细看单次运行时，仍可用本手册的 trace_adapter.py 读取 runs/dyn_ppo/标签 或 runs/dyn_sac/标签。timeline.csv 中 schedule_decision 是边界的决策与显存检查，role_switch 是发生切换时的主机同步区间。它们用同一时间原点。设备分工不能推导出内核的起止或真实 PCIe 字节数。逐模块流转优先看单独采集的诊断轨迹，第四层正式运行不启用同步诊断。

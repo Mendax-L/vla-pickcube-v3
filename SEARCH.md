@@ -2,6 +2,8 @@
 
 研究问题是，给定四张 GPU 与相同数量的配置试验，显存、CPU 和链路测量能否帮助优化器更早找到可用的高吞吐方案？若耗时接近，节省的 GPU 能量和主机上传量有多少？本层在每次启动训练前确定分工，第四层再研究训练中的角色切换。
 
+v4.1 新批次由 [fast_study.py](fast_study.py) 继承原搜索器并协调物理启动。每种方法的起点、先验、预算和复测口径都不变。复用种子 42 的第二层观察以及锁定后同种子的矩阵观察，口径见 [FAST.md](FAST.md)。
+
 ## 1. 决策与预算
 
 [opt_study.py](opt_study.py) 组织试验。[advanced_search.py](advanced_search.py) 仅通过 `measure(x)` 请求当前配置的观测。[opt_metrics.py](opt_metrics.py) 从训练、硬件探测和遥测记录计算目标与约束。

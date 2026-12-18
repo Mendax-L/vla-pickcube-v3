@@ -46,7 +46,7 @@ V_h(x) = min_{y in {A, B}} [ T_hat_h(y) + 1[x != y] c(x) + V_{h+1}(y) ]
 
 ## 服务器实验
 
-先按 [agent.md](agent.md) 检查负载、四卡映射、显存、基础策略、链路和监控。将 ALG 明确设为 ppo 或 sac，CKPT 指向锁定检查点。自然负载与人工扰动分开列示。以下是一次完整的第四层比较。
+先按 [agent.md](agent.md) 检查负载、四卡映射、显存、基础策略、链路和监控。将 ALG 明确设为 ppo 或 sac，CKPT 指向锁定检查点。自然负载与人工扰动分开列示。新批次统一按 agent.md 使用 fast_study.py rolling。以下为等价的单独执行方式，二选一。
 
 ```bash
 python -m unittest test_rolling
